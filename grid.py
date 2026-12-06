@@ -66,57 +66,57 @@ def astar(maze, road_map, start, goal):
     
     #edges
     for r in range(row):
-            for c in range(col):
-                if maze[r,c] == BUILDING:
+        for c in range(col):
+            if maze[r,c] == BUILDING:
+                continue
+            current_road=road_map[r,c]
+            
+            for prev_dr, prev_dc in prev_direction:
+                curret_state = (r,c, prev_dr, prev_dc)
+                if(r, c) == goal:
+                    G.add_edge(curret_state, goal_node, weight=0)
                     continue
                 
-                current_road=road_map[r,c]
-                for prev_dr, prev_dc in prev_direction:
-                    curret_state = (r,c, prev_dr, prev_dc)
-                    if(r, c) == goal:
-                        G.add_edge(curret_state, goal_node, weight=0)
+                if current_road==PROTECTED: continue
+                if current_road==HORIZONTAL:
+                    if prev_dr==0: continue
+                    possible_moves=[(prev_dr, prev_dc)]
+                
+                elif current_road==VERTICAL:
+                    if prev_dc==0: continue
+                    possible_moves=[(prev_dr, prev_dc)]
+                
+                else:
+                    possible_moves=DIR
+                    
+                for dr, dc in possible_moves:
+                    nr=r+dr
+                    nc=c+dc
+                    if not (0<=nr<row and 0<=nc<col): #put of bounds
                         continue
                     
-                    if current_road==PROTECTED: continue
-                    if current_road==HORIZONTAL:
-                        if prev_dr==0: continue
-                        possible_moves=[(prev_dr, prev_dc)]
+                    if maze[nr, nc] == BUILDING: continue
                     
-                    elif current_road==VERTICAL:
-                        if prev_dc==0: continue
-                        possible_moves=[(prev_dr, prev_dc)]
+                    existing_road=road_map[nr, nc]
+                    if((nr, nc)==goal and existing_road!=NO_ROAD):
+                        continue
                     
-                    else:
-                        possible_moves=DIR
+                    if existing_road==PROTECTED: continue
+                    
+                    step_cost=1
+                    if existing_road==HORIZONTAL:
+                        if dr==0: continue
+                        step_cost+=TUNNEL_COST
+                    if existing_road==VERTICAL:
+                        if dc==0: continue
+                        step_cost+=TUNNEL_COST
                         
-                    for dr, dc in possible_moves:
-                        nr=r+dr
-                        nc=c+dc
-                        if not (0<=nr<row and 0<=nc<col):
-                            continue
-                        
-                        if maze[nr, nc] == BUILDING: continue
-                        
-                        existing_road=road_map[nr, nc]
-                        if((nr, nc)==goal and existing_road!=NO_ROAD):
-                            continue
-                        
-                        if existing_road==PROTECTED: continue
-                        
-                        step_cost=1
-                        if existing_road==HORIZONTAL:
-                            if dr==0: continue
-                            step_cost+=TUNNEL_COST
-                        if existing_road==VERTICAL:
-                            if dc==0: continue
-                            step_cost+=TUNNEL_COST
-                            
-                        next_state=(nr, nc, dr, dc)
-                        G.add_edge(
-                            curret_state, 
-                            next_state, 
-                            weight=step_cost,
-                        )
+                    next_state=(nr, nc, dr, dc)
+                    G.add_edge(
+                        curret_state, 
+                        next_state, 
+                        weight=step_cost,
+                    )
                         
     start_state=(
         start[0],
