@@ -70,6 +70,8 @@ def astar(maze, road_map, start, goal):
             if maze[r,c] == BUILDING:
                 continue
             current_road=road_map[r,c]
+            if(r, c) == start:
+                possible_moves = DIR
             
             for prev_dr, prev_dc in prev_direction:
                 curret_state = (r,c, prev_dr, prev_dc)
@@ -129,8 +131,7 @@ def astar(maze, road_map, start, goal):
         if u==goal_node: return 0
         r, c = u[0],u[1]
         goal_row, goal_col = goal
-        return abs(r-goal_row)+abs(c-goal_col)
-                        
+        return abs(r-goal_row)+abs(c-goal_col)                 
     try:
         node_path=nx.astar_path(
             G,
@@ -161,6 +162,7 @@ def reserve_path(path, road_map):
     tunnel_cells=[]
     for i,(row, col) in enumerate(path):
         existing_road=road_map[row, col]
+        if existing_road == PROTECTED: continue
         if existing_road in (HORIZONTAL, VERTICAL):
             tunnel_cells.append((row, col))
             road_map[row, col]=PROTECTED
