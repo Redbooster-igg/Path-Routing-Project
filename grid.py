@@ -2,10 +2,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 import networkx as nx
+import heapq
 
 SIZE=20
 BUILDING_DENSITY=0.15
-COST=100
 
 EMPTY=0
 BUILDING=1
@@ -48,115 +48,70 @@ cars=[
 ]
 
 def astar(maze, road_map, start, goal):
-    row, col = maze.shape
-    G = nx.DiGraph()
-    goal_node=("GOAL", goal)
+    rows, cols = maze.shape
+    gr,gc = goal
     prev_direction = [(0,0)]+DIR
-    #nodes
-    for r in range(row):
-        for c in range(col):
-            if maze[r,c] == BUILDING:
-                continue
+    
+    def h(r,c):
+        return abs(r-gr)+abs(c-gc)
+    
+    def neighbors(r,c,pdr,pdc):
+        road=road_map[r,c]
+        if(r,c)==goal:
+            return []
+        if road==PROTECTED:
+            return []
+        if(r,c) == start and (pdr, pdc) == (0,0):
+            moves = DIR
+        elif road==HORIZONTAL:
+            if pdr == 0: return []
+            moves = [(pdr, pdc)]
+        elif road == VERTICAL:
+            if pdc == 0: return []
+            moves = [(pdr, pdc)]
+        else:
+            moves = DIR
             
-            for prev_dr, prev_dc in prev_direction:
-                state = (r,c, prev_dr, prev_dc)
-                G.add_node(state)
-    G.add_node(goal_node)
-    #print(G)
-    
-    #edges
-    for r in range(row):
-        for c in range(col):
-            if maze[r,c] == BUILDING:
-                continue
-            current_road=road_map[r,c]
-            if(r, c) == start:
-                possible_moves = DIR
-            
-            for prev_dr, prev_dc in prev_direction:
-                curret_state = (r,c, prev_dr, prev_dc)
-                if(r, c) == goal:
-                    G.add_edge(curret_state, goal_node, weight=0)
-                    continue
-                
-                if current_road==PROTECTED: continue
-                if current_road==HORIZONTAL:
-                    if prev_dr==0: continue
-                    possible_moves=[(prev_dr, prev_dc)]
-                
-                elif current_road==VERTICAL:
-                    if prev_dc==0: continue
-                    possible_moves=[(prev_dr, prev_dc)]
-                
-                else:
-                    possible_moves=DIR
-                    
-                for dr, dc in possible_moves:
-                    nr=r+dr
-                    nc=c+dc
-                    if not (0<=nr<row and 0<=nc<col): #put of bounds
-                        continue
-                    
-                    if maze[nr, nc] == BUILDING: continue
-                    
-                    existing_road=road_map[nr, nc]
-                    if((nr, nc)==goal and existing_road!=NO_ROAD):
-                        continue
-                    
-                    if existing_road==PROTECTED: continue
-                    
-                    step_cost=1
-                    if existing_road==HORIZONTAL:
-                        if dr==0: continue
-                        step_cost+=TUNNEL_COST
-                    if existing_road==VERTICAL:
-                        if dc==0: continue
-                        step_cost+=TUNNEL_COST
-                        
-                    next_state=(nr, nc, dr, dc)
-                    G.add_edge(
-                        curret_state, 
-                        next_state, 
-                        weight=step_cost,
-                    )
-                        
-    start_state=(
-        start[0],
-        start[1],
-        0,
-        0
-    )
-    
-    def heuristic(u,v):
-        if u==goal_node: return 0
-        r, c = u[0],u[1]
-        goal_row, goal_col = goal
-        return abs(r-goal_row)+abs(c-goal_col)                 
-    try:
-        node_path=nx.astar_path(
-            G,
-            source=start_state,
-            target=goal_node,
-            heuristic=heuristic,
-            weight="weight"
-        )                   
-    except:
-        return None
-    
-    path=[]
-    for node in node_path:
-        if(type(node)==tuple and len(node)==4):
-            coords=(node[0], node[1])
-            path.append(coords)
-                        
-    total_cost=0
-    for i in range(len(node_path)-1):
-        u=node_path[i]
-        v=node_path[i+1]
-        weight=G[u][v]["weight"]
-        total_cost=total_cost+weight
-        
-    return path, total_cost
+        out=[]
+        for dr,dc in moves:
+            nr, nc = r+dr, c+dc
+            if not (0 <= nr < rows and 0 <= nc < cols): continue
+            if maze[nr, nc] == BUILDING: continue
+            dest = road_map[nr, nc]
+            if (nr, nc) == goal and dest != NO_ROAD: continue
+            if dest == PROTECTED: continue
+            cost = 1
+            if dest == HORIZONTAL:
+                if dr == 0: continue
+                cost += TUNNEL_COST
+            elif dest == VERTICAL:
+                if dc == 0: continue
+                cost += TUNNEL_COST
+            out.append(((nr, nc, dr, dc), cost))
+        return out
+
+    start_state = (start[0], start[1], 0, 0)
+    best = {start_state: 0}
+    parent = {}
+    heap = [(h(*start), 0, start_state)]
+    while heap:
+        _, g, state = heapq.heappop(heap)
+        if g > best[state]:
+            continue
+        r, c, pdr, pdc = state
+        if (r, c) == goal:
+            path = [state]
+            while path[-1] in parent:
+                path.append(parent[path[-1]])
+            path.reverse()
+            return [(s[0], s[1]) for s in path], g
+        for nxt, w in neighbors(r, c, pdr, pdc):
+            ng = g + w
+            if ng < best.get(nxt, float("inf")):
+                best[nxt] = ng
+                parent[nxt] = state
+                heapq.heappush(heap, (ng + h(nxt[0], nxt[1]), ng, nxt))
+    return None
 
 def reserve_path(path, road_map):
     tunnel_cells=[]
