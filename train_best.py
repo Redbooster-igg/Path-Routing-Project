@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--stage1-steps", type=int, default=32_768, help="Stage 1 curriculum timesteps")
     parser.add_argument("--stage2-steps", type=int, default=49_152, help="Stage 2 full-board timesteps")
     parser.add_argument("--steps-per-epoch", type=int, default=4096, help="Rollout steps per PPO epoch")
-    parser.add_argument("--ent-coef", type=float, default=0.05, help="Initial exploration entropy coefficient")
+    parser.add_argument("--ent-coef", type=float, default=0.008, help="Initial exploration entropy coefficient")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--eval-episodes", type=int, default=20)
     args = parser.parse_args()

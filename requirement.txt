@@ -3,9 +3,3 @@ matplotlib
 networkx
 gymnasium
 torch
-stable-baselines3
-sb3-contrib
-pygame>=2.1.3
-tbparse
-traci
-sumolib

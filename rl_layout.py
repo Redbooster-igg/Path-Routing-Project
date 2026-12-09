@@ -1,6 +1,4 @@
 import argparse
-import json
-from pathlib import Path
 
 import gymnasium as gym
 import numpy as np
@@ -15,11 +13,11 @@ CHANNELS=7  # buildings, active area, time, size, paths, tunnels, endpoints
 CAR_FEATURES=5
 OBSERVATION_SIZE=CHANNELS*MAX_GRID_SIZE*MAX_GRID_SIZE+CAR_FEATURES*MAX_CARS
 
-MAX_MOVES_PER_CELL=2
+MAX_MOVES_PER_CELL=6
+ACTION_MASK_RADIUS=3
+
 SCALE=100.0
 PENALTY=10_000
-MODEL_PATH="layout_ppo"
-CONFIG_PATH=Path(f"{MODEL_PATH}_config.json")
 MOVES=[
     (-1, 0), 
     (1, 0), 
@@ -164,27 +162,44 @@ class LayoutEnv(gym.Env):
 
     def action_masks(self):
         mask=np.zeros(self.action_space.n, dtype=bool)
-        for r,c in self.blocked:
-            for direction, (dr, dc) in enumerate(MOVES):
-                nr, nc=r + dr,c + dc
-                if (0 <= nr < self.size and 0 <= nc < self.size
-                        and (nr, nc) not in self.blocked
-                        and (nr, nc) not in self.endpoints):
-                    mask[(r * MAX_GRID_SIZE + c) * 4 + direction]=True
-        for action in self._rejected:
-            mask[action]=False
-        if not mask.any():
-            self._rejected.clear()
-            for r,c in self.blocked:
-                for direction, (dr, dc) in enumerate(MOVES):
-                    nr, nc=r + dr,c + dc
-                    if (0 <= nr < self.size and 0 <= nc < self.size
-                            and (nr, nc) not in self.blocked
-                            and (nr, nc) not in self.endpoints):
-                        mask[(r * MAX_GRID_SIZE + c) * 4 + direction]=True
-        # Only allow STOP once all tunnels are cleared (or if no moves exist).
-        if self.tunnels == 0 or not mask.any():
-            mask[STOP_ACTION]=True
+        route_cells=set()
+        
+        for path in self.paths:
+            route_cells.update(path)
+            
+        nearby_cells=set()
+        for pr, pc in route_cells:
+            for dr in range(-ACTION_MASK_RADIUS, ACTION_MASK_RADIUS+1):
+                remaining = ACTION_MASK_RADIUS-abs(dr)
+                for dc in range(-remaining, remaining+1):
+                    nr = pr+dr
+                    nc = pc+dc
+                    
+                    if 0<=nr<self.size and 0<=nc<self.size:
+                        nearby_cells.add((nr,nc))
+        
+        candidate_buildings=self.blocked.intersection(nearby_cells)
+        if not candidate_buildings:
+            candidate_buildings=self.blocked.copy()
+            
+        def add_legal_actions(buildings):
+            for r,c in buildings:
+                for directions, (dr, dc) in enumerate(MOVES):
+                    nr=r+dr
+                    nc=c+dc
+                    if(0<=nr<self.size and 0<=nc<self.size and (nr,nc) not in self.blocked):
+                        action=(r*MAX_GRID_SIZE+c)*4+directions
+                        mask[action]=True
+                        
+                for action in self._rejected:
+                    mask[action]=False
+                    
+        add_legal_actions(candidate_buildings)
+        
+    
+        if self.tunnels==0 or not mask.any():
+            mask[STOP_ACTION]=True                    
+                    
         return mask
 
     def reset(self, seed=None, options=None):
@@ -295,87 +310,6 @@ def check():
     print("dynamic environment check passed")
 
 
-def train_reference(total_timesteps=20_000, n_envs=10, config=None):
-    from sb3_contrib import MaskablePPO
-    from stable_baselines3.common.env_util import make_vec_env
-    from stable_baselines3.common.vec_env import SubprocVecEnv
-
-    config={**DEFAULT_CONFIG, **(config or {})}
-    env=make_vec_env(
-        make_env,
-        n_envs=n_envs,
-        vec_env_cls=SubprocVecEnv,
-        env_kwargs=config,
-    )
-    model=MaskablePPO(
-        "MlpPolicy", env,
-        learning_rate=3e-4,
-        n_steps=512,
-        batch_size=512,
-        gamma=0.99,
-        ent_coef=0.01,
-        verbose=1,
-        tensorboard_log="logs/",
-        device="cpu",
-    )
-    model.learn(total_timesteps=total_timesteps)
-    model.save(MODEL_PATH)
-    saved_config={
-        **config,
-        "max_grid_size": MAX_GRID_SIZE,
-        "max_supported_cars": MAX_CARS,
-    }
-    CONFIG_PATH.write_text(json.dumps(saved_config, indent=2))
-    env.close()
-    print("saved", MODEL_PATH+".zip","and",CONFIG_PATH)
-
-def load_config():
-    if CONFIG_PATH.exists():
-        saved=json.loads(CONFIG_PATH.read_text())
-        if (saved.get("max_grid_size") != MAX_GRID_SIZE
-                or saved.get("max_supported_cars") != MAX_CARS):
-            raise ValueError("Model capacity constants differ from its saved training config")
-        return {key: saved[key] for key in DEFAULT_CONFIG}
-    return DEFAULT_CONFIG.copy()
-
-def run_policy(model, env, seed):
-    obs, reset_info=env.reset(seed=seed)
-    start_cost=env.unwrapped.cost
-    terminated=truncated=False
-    info=reset_info
-    while not (terminated or truncated):
-        action, _=model.predict(
-            obs,
-            action_masks=env.unwrapped.action_masks(),
-            deterministic=True,
-        )
-        obs, _, terminated, truncated, info=env.step(action)
-    return start_cost, info["cost"], info["tunnels"], info["size"], info["n_cars"]
-
-
-def evaluate_reference(episodes=40, first_seed=0, config=None):
-    from sb3_contrib import MaskablePPO
-
-    model=MaskablePPO.load(MODEL_PATH)
-    env=make_env(**(config or load_config()))
-    results=[run_policy(model, env, seed) for seed in range(first_seed, first_seed + episodes)]
-    starts=[result[0] for result in results]
-    ends=[result[1] for result in results]
-    print(f"mean start cost: {np.mean(starts):.1f}")
-    print(f"mean final cost: {np.mean(ends):.1f}")
-    print(f"improved in {sum(end < start for start, end in zip(starts, ends))}/{episodes} episodes")
-    print("results by size and car count:")
-    for size, n_cars in sorted({(r[3], r[4]) for r in results}):
-        group=[r for r in results if r[3] == size and r[4] == n_cars]
-        improved=sum(r[1] < r[0] for r in group)
-        print(
-            f"  {size}x{size}, {n_cars} cars: "
-            f"{np.mean([r[0] for r in group]):.1f} -> "
-            f"{np.mean([r[1] for r in group]):.1f}; improved {improved}/{len(group)}"
-        )
-    env.close()
-
-
 def train(total_timesteps=100_000, config=None, seed=1, steps_per_epoch=8192,
           dashboard=True, dashboard_port=8765, dashboard_hold=True):
     """Train the hand-written PPO from ppo1.py on LayoutEnv."""
@@ -403,13 +337,10 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train", nargs="?", const=100_000, type=int, metavar="TIMESTEPS")
     parser.add_argument("--eval", action="store_true")
-    parser.add_argument("--reference-train", nargs="?", const=20_000, type=int, metavar="TIMESTEPS")
-    parser.add_argument("--reference-eval", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--episodes", type=int, default=10)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--steps-per-epoch", type=int, default=8192)
-    parser.add_argument("--n-envs", type=int, default=10)
     parser.add_argument("--no-dashboard", action="store_true")
     parser.add_argument("--dashboard-port", type=int, default=8765)
     parser.add_argument("--no-dashboard-hold", action="store_true")
@@ -440,18 +371,6 @@ def main():
         )
     elif args.eval:
         evaluate(episodes=args.episodes, seed=args.seed)
-    elif args.reference_train is not None:
-        train_reference(
-            args.reference_train,
-            n_envs=args.n_envs,
-            config={**DEFAULT_CONFIG, **overrides},
-        )
-    elif args.reference_eval:
-        evaluate_reference(
-            episodes=args.episodes,
-            first_seed=args.seed,
-            config={**load_config(), **overrides},
-        )
     else:
         check()
 
