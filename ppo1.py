@@ -15,6 +15,8 @@ from sb3_contrib.common.maskable.utils import get_action_masks
 from stable_baselines3.common.torch_layers import FlattenExtractor
 from torch.optim.adam import Adam as Adam
 
+from stable_baselines3.common.callbacks import CheckpointCallback
+
 # Actor Policy
 class ConvPolicy(nn.Module):
     def __init__(self, channels, grid_size, action_directions=4, car_dim=30):
@@ -258,8 +260,14 @@ def train(args):
                 tensorboard_log="./logs",
                 device="auto"
             )
+        checkpoint_callback=CheckpointCallback(
+            save_freq=5000,
+            save_path="./checkpoints/",
+            name_prefix="ppo_layout"
+        )
         model.learn(
             total_timesteps=total_timesteps,
+            callback=checkpoint_callback,
             reset_num_timesteps=(resume_from is None)
         )
         
@@ -384,6 +392,19 @@ def evaluate(args):
                 f"{improved}/{len(rows)} "
                 f"({improved / len(rows):.1%})"
             )
+            # Getting a better picture of my MODEL
+            cost_improvements = [
+                initial_cost - final_cost
+                for _, _, _, initial_cost, final_cost, *_ in rows
+            ]
+            print(
+                f"Average cost improvement="
+                f"{np.mean(cost_improvements):.2f}"
+            )
+            print(
+                f"Layouts with improved cost="
+                f"{sum(x > 0 for x in cost_improvements)}/{len(rows)}"
+            )
         report("Greedy PPO", eligible)
         random_rows = []
         for(episode_seed, initial_tunnels, _, initial_cost, _, size, n_cars) in eligible:
@@ -448,4 +469,14 @@ def main():
         
 if __name__ == "__main__":
     main()
+
+# FROM SCRATCH
 # python rl_layout.py --total-timesteps 100000
+
+# REUSE THE TRAINING 
+# python rl_layout.py --train 50000 \
+#     --resume ppo_layout.zip \
+#     --output ppo_layout.zip
+
+# EVAL THE TEST
+# python rl_layout.py --eval --episodes 30 --seed 42

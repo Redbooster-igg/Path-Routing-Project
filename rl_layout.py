@@ -310,8 +310,6 @@ def check():
         assert isinstance(truncated, (bool, np.bool_))
     print("dynamic environment check passed")
 
-
-
 def train(
     total_timesteps=100_000,
     config=None,
