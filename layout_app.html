@@ -1,0 +1,1953 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Layout Optimizer Studio · ppo_layout.pt</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0b0c0e;
+  --panel: #131518;
+  --panel-2: #181b1f;
+  --border: #24272d;
+  --border-strong: #363b44;
+  --text: #f3f4f6;
+  --text-dim: #9ca3af;
+  --text-muted: #6b7280;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --green: #34d399;
+  --green-soft: rgba(52, 211, 153, 0.12);
+  --green-border: rgba(52, 211, 153, 0.36);
+  --amber: #fbbf24;
+  --red: #fb7185;
+  --red-soft: rgba(251, 113, 133, 0.12);
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: radial-gradient(circle at 75% 0%, rgba(56, 189, 248, 0.05), transparent 45%), var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 344px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+/* Sidebar */
+.sidebar {
+  background: #101215;
+  border-right: 1px solid var(--border);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #163142, #10202b);
+  border: 1px solid #2b5973;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font: 700 11px var(--mono);
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.12);
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.brand-sub {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-dim);
+}
+
+.card-head .badge {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.preset-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.field-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.field-row .val {
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+input[type="number"], select {
+  background: #0c0e10;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  width: 100%;
+}
+
+.row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.row-flex {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.btn {
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, transform 0.08s;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: #21252b;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-sm {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #163b52, #112d3f);
+  border-color: #296b91;
+  color: #e0f2fe;
+  font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #1b4863, #14364b);
+}
+
+.btn-optimize {
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.2), rgba(52, 211, 153, 0.1));
+  border-color: var(--green-border);
+  color: var(--green);
+  font-weight: 600;
+  padding: 9px 12px;
+}
+
+.btn-optimize:hover:not(:disabled) {
+  border-color: var(--green);
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.28), rgba(52, 211, 153, 0.15));
+}
+
+.btn-toggle.on {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #0b0c0e;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.segmented.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.segmented.cols-3 { grid-template-columns: repeat(3, 1fr); }
+
+.seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  padding: 5px 4px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-family: var(--sans);
+  white-space: nowrap;
+}
+
+.seg-btn.active {
+  background: #23272e;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hint-line {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.error-box {
+  background: var(--red-soft);
+  border: 1px solid rgba(251, 113, 133, 0.42);
+  color: var(--red);
+  border-radius: 7px;
+  padding: 7px 9px;
+  font-size: 11px;
+  display: none;
+}
+
+.cand-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cand-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  background: #0e1013;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.cand-btn:hover {
+  border-color: var(--amber);
+  background: #171a1f;
+}
+
+.cand-prob {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Main workspace */
+.main {
+  min-width: 0;
+  padding: 16px 22px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.status-pill {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-dim);
+}
+
+.status-pill.good {
+  border-color: var(--green-border);
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.status-pill.running {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* KPI Row */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kpi-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kpi-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.kpi-val {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.kpi-sub {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.delta-good { color: var(--green); font-weight: 600; }
+.delta-bad { color: var(--red); font-weight: 600; }
+
+/* Stage Card */
+.stage-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.canvas-grid-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.canvas-grid-wrap.split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.canvas-box {
+  background: #090a0c;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+
+.canvas-box-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.canvas-box canvas {
+  width: min(100%, 560px);
+  aspect-ratio: 1 / 1;
+  display: block;
+  cursor: pointer;
+}
+
+.canvas-grid-wrap.split .canvas-box canvas {
+  width: min(100%, 440px);
+}
+
+.cell-pill {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-dim);
+  background: rgba(11, 12, 14, 0.9);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 8px;
+  pointer-events: none;
+}
+
+.scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.scrubber-row input[type="range"] {
+  flex: 1;
+}
+
+.kbd-hint {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+kbd {
+  background: #0b0c0e;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+/* Bottom Analytics */
+.bottom-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 12px;
+}
+
+.sub-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chart-wrap {
+  height: 195px;
+  position: relative;
+}
+
+#trajCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+
+.move-log {
+  height: 195px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.log-row {
+  display: grid;
+  grid-template-columns: 42px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #0d0f12;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.log-row:hover { border-color: var(--border-strong); }
+.log-row.current { border-color: var(--accent); background: #141e26; }
+
+@media (max-width: 1220px) {
+  .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bottom-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 920px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+  .canvas-grid-wrap.split { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">PPO</div>
+      <div>
+        <div class="brand-title">Layout Optimizer Studio</div>
+        <div class="brand-sub" id="modelSubtitle">Loading ppo_layout.pt…</div>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-head">Presets &amp; Generator <span class="badge" id="seedBadge">seed —</span></div>
+      <div class="preset-row">
+        <button class="btn btn-sm" data-preset="crossroads" type="button">Crossroads</button>
+        <button class="btn btn-sm" data-preset="downtown" type="button">Downtown</button>
+        <button class="btn btn-sm" data-preset="interchange" type="button">6-Car Hub</button>
+      </div>
+      <div class="field">
+        <div class="field-row"><span>Grid Size</span><span class="val" id="valSize">18×18</span></div>
+        <input id="inputSize" type="range" min="10" max="30" step="1" value="18">
+      </div>
+      <div class="field">
+        <div class="field-row"><span>Cars</span><span class="val" id="valCars">4</span></div>
+        <input id="inputCars" type="range" min="1" max="6" step="1" value="4">
+      </div>
+      <div class="field">
+        <div class="field-row"><span>Building Density</span><span class="val" id="valDensity">14%</span></div>
+        <input id="inputDensity" type="range" min="0" max="25" step="1" value="14">
+      </div>
+      <div class="row-flex">
+        <input id="inputSeed" type="number" value="7" min="0" max="999999" aria-label="Scenario seed">
+        <button class="btn btn-sm" id="btnRandomSeed" type="button">Random</button>
+      </div>
+      <button class="btn btn-primary" id="btnGenerate" type="button">Generate Scenario</button>
+    </section>
+
+    <section class="card">
+      <div class="card-head">Interactive Board Tools</div>
+      <div class="segmented cols-4">
+        <button class="seg-btn active" data-tool="move" type="button" title="Click a building then click adjacent cell or use WASD">Move</button>
+        <button class="seg-btn" data-tool="building" type="button" title="Click or drag to add/remove buildings">Paint</button>
+        <button class="seg-btn" data-tool="car" type="button" title="Reposition car start/goal pins">Cars</button>
+        <button class="seg-btn" data-tool="inspect" type="button" title="Hover cells to inspect">Inspect</button>
+      </div>
+      <div class="hint-line" id="toolHint">Click a building to select it, then click an adjacent empty cell (or press WASD/Arrows) to shift it manually.</div>
+
+      <div id="carControls" style="display:none;flex-direction:column;gap:6px">
+        <div class="row-2">
+          <select id="carSelect" aria-label="Select car"></select>
+          <select id="endpointSelect" aria-label="Select endpoint">
+            <option value="start">Start Pin</option>
+            <option value="goal">Goal Pin</option>
+          </select>
+        </div>
+        <div class="row-2">
+          <button class="btn btn-sm" id="btnAddCar" type="button">+ Add Car</button>
+          <button class="btn btn-sm" id="btnRemoveCar" type="button">- Remove Car</button>
+        </div>
+      </div>
+
+      <div class="row-2">
+        <button class="btn btn-sm" id="btnClearBuildings" type="button">Clear Buildings</button>
+        <button class="btn btn-sm" id="btnResetInitial" type="button">Reset Initial</button>
+      </div>
+      <div class="error-box" id="editorError"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">Model Control <span class="badge">ppo_layout.pt</span></div>
+      <div class="segmented">
+        <button class="seg-btn active" id="modeGreedy" type="button">Greedy (argmax)</button>
+        <button class="seg-btn" id="modeStochastic" type="button">Stochastic</button>
+      </div>
+      <button class="btn btn-optimize" id="btnOptimize" type="button">Optimize Full Episode</button>
+      <div class="row-2">
+        <button class="btn btn-sm" id="btnStepOnce" type="button">Single Model Step</button>
+        <button class="btn btn-sm" id="btnJumpBest" type="button" disabled>Jump to Best</button>
+      </div>
+      <div class="row-flex">
+        <button class="btn btn-sm" id="btnPlayPause" type="button" disabled style="flex:1">Play</button>
+        <select id="speedSelect" style="width:76px" aria-label="Playback speed">
+          <option value="420">1x</option>
+          <option value="180" selected>2x</option>
+          <option value="65">5x</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">Neural Network Inspector</div>
+      <div class="field-row"><span>Critic Value V(s)</span><span class="val" id="inspectorValue">—</span></div>
+      <div class="field-row"><span>STOP Probability</span><span class="val" id="inspectorStopProb">—</span></div>
+      <div class="field-row"><span>Top Policy Candidates</span><span class="val" id="inspectorValid">—</span></div>
+      <div class="cand-list" id="candidateList"></div>
+    </section>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div class="topbar-left">
+        <h1>Multi-Car Layout Optimization</h1>
+        <span class="status-pill" id="runStatus">Ready</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-sm btn-toggle on" id="btnAnimTraffic" type="button">Traffic Flow: ON</button>
+        <button class="btn btn-sm btn-toggle" id="btnHeatmap" type="button">Policy Heatmap: OFF</button>
+        <div class="segmented cols-4" style="width:316px">
+          <button class="seg-btn active" data-view="current" type="button">Current</button>
+          <button class="seg-btn" data-view="initial" type="button">Initial</button>
+          <button class="seg-btn" data-view="best" type="button">Best</button>
+          <button class="seg-btn" data-view="compare" type="button">Before | After</button>
+        </div>
+        <button class="btn btn-sm" id="btnExport" type="button">Export JSON</button>
+      </div>
+    </div>
+
+    <section class="kpi-grid">
+      <article class="kpi-card">
+        <div class="kpi-label">Routing Cost</div>
+        <div class="kpi-val" id="kpiCost">—</div>
+        <div class="kpi-sub"><span>Initial <span id="kpiInitCost">—</span></span><span id="kpiCostDelta">—</span></div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Tunnel Crossings</div>
+        <div class="kpi-val" id="kpiTunnels">—</div>
+        <div class="kpi-sub"><span>Initial <span id="kpiInitTunnels">—</span></span><span id="kpiTunnelDelta">—</span></div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Total Path Length</div>
+        <div class="kpi-val" id="kpiLength">—</div>
+        <div class="kpi-sub"><span>Active Cars</span><span id="kpiCars">—</span></div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Optimization Step</div>
+        <div class="kpi-val" id="kpiStep">—</div>
+        <div class="kpi-sub"><span>Last Move</span><span id="kpiLastMove">—</span></div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Episode Reward</div>
+        <div class="kpi-val" id="kpiReward">—</div>
+        <div class="kpi-sub"><span>Best Cost</span><span id="kpiBest">—</span></div>
+      </article>
+    </section>
+
+    <section class="stage-card">
+      <div class="stage-head">
+        <div class="legend" id="boardLegend"></div>
+        <div class="mono" style="font-size:11px;color:var(--text-muted)" id="boardMeta">—</div>
+      </div>
+
+      <div class="canvas-grid-wrap" id="canvasGridWrap">
+        <div class="canvas-box" id="primaryCanvasBox">
+          <div class="canvas-box-head" id="primaryBoxHead" style="display:none">
+            <span>Initial Baseline (Step 0)</span>
+            <span id="primaryBaselineMeta">—</span>
+          </div>
+          <canvas id="gridCanvas"></canvas>
+          <div class="cell-pill" id="cellReadout">Hover grid to inspect cells</div>
+        </div>
+
+        <div class="canvas-box" id="compareCanvasBox" style="display:none">
+          <div class="canvas-box-head">
+            <span id="compareBoxTitle">Optimized Layout</span>
+            <span id="compareAfterMeta">—</span>
+          </div>
+          <canvas id="compareCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="scrubber-row">
+        <span class="mono" style="font-size:11px;color:var(--text-dim)" id="scrubLabel">Step 0 / 0</span>
+        <input id="scrubSlider" type="range" min="0" max="0" step="1" value="0" disabled>
+      </div>
+
+      <div class="kbd-hint">
+        <span><kbd>Space</kbd> Play/Pause</span>
+        <span><kbd>←</kbd> <kbd>→</kbd> Step Scrubber</span>
+        <span><kbd>Enter</kbd> Single Model Step</span>
+        <span><kbd>WASD</kbd> Move Selected Building</span>
+      </div>
+    </section>
+
+    <section class="bottom-grid">
+      <div class="sub-card">
+        <div class="card-head">Cost &amp; Tunnels Trajectory <span class="badge">click chart to jump</span></div>
+        <div class="chart-wrap">
+          <canvas id="trajCanvas"></canvas>
+        </div>
+      </div>
+      <div class="sub-card">
+        <div class="card-head">Move History <span class="badge" id="logCount">0 moves</span></div>
+        <div class="move-log" id="moveLog"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const CAR_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#c084fc', '#fb7185', '#60a5fa'];
+const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+const app = {
+  modelInfo: null,
+  frames: [],
+  cursor: 0,
+  bestFrameIndex: 0,
+  viewMode: 'current', // 'current' | 'initial' | 'best' | 'compare'
+  tool: 'move', // 'move' | 'building' | 'car' | 'inspect'
+  selectedBuilding: null, // [r, c]
+  deterministic: true,
+  animateTraffic: true,
+  showHeatmap: false,
+  playing: false,
+  playTimer: null,
+  hoverCell: null,
+  previewAction: null,
+  isPainting: false,
+  paintAdd: true,
+  lastPaintKey: null,
+  animPhase: 0,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function showError(msg) {
+  const box = $('editorError');
+  if (!msg) {
+    box.style.display = 'none';
+    box.textContent = '';
+  } else {
+    box.style.display = 'block';
+    box.textContent = msg;
+  }
+}
+
+async function apiGet(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function apiPost(url, payload) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function activeFrame() {
+  if (!app.frames.length) return null;
+  if (app.viewMode === 'initial') return app.frames[0];
+  if (app.viewMode === 'best') return app.frames[app.bestFrameIndex] || app.frames[app.cursor];
+  return app.frames[app.cursor];
+}
+
+function recomputeBest() {
+  let idx = 0;
+  let best = Infinity;
+  app.frames.forEach((f, i) => {
+    if (f.state.cost < best) {
+      best = f.state.cost;
+      idx = i;
+    }
+  });
+  app.bestFrameIndex = idx;
+}
+
+function setStatus(text, kind = 'neutral') {
+  const el = $('runStatus');
+  el.textContent = text;
+  el.className = 'status-pill' + (kind === 'good' ? ' good' : kind === 'running' ? ' running' : '');
+}
+
+function stopPlayback() {
+  app.playing = false;
+  if (app.playTimer) clearInterval(app.playTimer);
+  app.playTimer = null;
+  $('btnPlayPause').textContent = 'Play';
+}
+
+function startPlayback() {
+  if (app.frames.length <= 1) return;
+  if (app.cursor >= app.frames.length - 1) app.cursor = 0;
+  if (app.viewMode === 'initial' || app.viewMode === 'best') {
+    app.viewMode = 'current';
+    updateViewButtons();
+  }
+  app.playing = true;
+  $('btnPlayPause').textContent = 'Pause';
+  const delay = Number($('speedSelect').value) || 180;
+  if (app.playTimer) clearInterval(app.playTimer);
+  app.playTimer = setInterval(() => {
+    if (app.cursor < app.frames.length - 1) {
+      app.cursor += 1;
+      renderAll();
+    } else {
+      stopPlayback();
+      renderAll();
+    }
+  }, delay);
+}
+
+function syncCarSelect(nCars) {
+  const sel = $('carSelect');
+  const prev = sel.value;
+  sel.innerHTML = '';
+  for (let i = 0; i < nCars; i += 1) {
+    const opt = document.createElement('option');
+    opt.value = String(i);
+    opt.textContent = `Car ${i + 1}`;
+    sel.appendChild(opt);
+  }
+  if (prev && Number(prev) < nCars) sel.value = prev;
+  $('btnAddCar').disabled = nCars >= 6;
+  $('btnRemoveCar').disabled = nCars <= 1;
+}
+
+function setSingleFrame(state, analysis, label = 'Ready') {
+  stopPlayback();
+  app.selectedBuilding = null;
+  app.frames = [{
+    step_index: 0,
+    reward: 0,
+    cost_delta: 0,
+    tunnel_delta: 0,
+    done: false,
+    terminated: false,
+    truncated: false,
+    last_action: null,
+    state,
+    analysis,
+  }];
+  app.cursor = 0;
+  app.bestFrameIndex = 0;
+  if (app.viewMode === 'compare') app.viewMode = 'current';
+  updateViewButtons();
+  setStatus(label, 'neutral');
+  syncCarSelect(state.cars.length);
+  renderAll();
+}
+
+async function generateScenario() {
+  showError('');
+  const size = Number($('inputSize').value);
+  const n_cars = Number($('inputCars').value);
+  const density = Number($('inputDensity').value) / 100;
+  const seed = Number($('inputSeed').value);
+  setStatus('Generating…', 'running');
+  try {
+    const res = await apiPost('/api/generate', { size, n_cars, density, seed });
+    $('seedBadge').textContent = `seed ${res.seed}`;
+    setSingleFrame(res.state, res.analysis, 'Scenario Ready');
+  } catch (err) {
+    showError(err.message);
+    setStatus('Error', 'neutral');
+  }
+}
+
+async function loadPreset(name) {
+  showError('');
+  setStatus(`Loading ${name}…`, 'running');
+  try {
+    const res = await apiPost('/api/preset', { name });
+    $('inputSize').value = String(res.state.size);
+    $('valSize').textContent = `${res.state.size}×${res.state.size}`;
+    $('inputCars').value = String(res.state.cars.length);
+    $('valCars').textContent = String(res.state.cars.length);
+    $('seedBadge').textContent = name;
+    setSingleFrame(res.state, res.analysis, `Preset: ${name}`);
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function applyCustomEdit(size, blocked, cars) {
+  showError('');
+  try {
+    const res = await apiPost('/api/custom-state', {
+      size,
+      blocked,
+      cars: cars.map((c) => ({ start: c.start, goal: c.goal })),
+      moves_used: 0,
+    });
+    setSingleFrame(res.state, res.analysis, 'Custom Layout Ready');
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function runStep(opts = {}) {
+  const base = app.frames[app.cursor];
+  if (!base) return;
+  showError('');
+  stopPlayback();
+  app.selectedBuilding = null;
+  if (app.viewMode === 'initial' || app.viewMode === 'best') {
+    app.viewMode = 'current';
+    updateViewButtons();
+  }
+  if (app.cursor < app.frames.length - 1) {
+    app.frames = app.frames.slice(0, app.cursor + 1);
+  }
+
+  try {
+    const s = base.state;
+    const res = await apiPost('/api/step', {
+      size: s.size,
+      blocked: s.blocked,
+      cars: s.cars.map((c) => ({ start: c.start, goal: c.goal })),
+      moves_used: s.moves_used,
+      max_moves: s.max_moves,
+      initial_cost: app.frames[0].state.cost,
+      rejected: s.rejected,
+      deterministic: app.deterministic,
+      forced_action: opts.forcedAction ?? null,
+      forced_move: opts.forcedMove ?? null,
+    });
+    const nextIdx = app.frames.length;
+    app.frames.push({
+      step_index: nextIdx,
+      reward: res.reward,
+      cost_delta: res.cost_delta,
+      tunnel_delta: res.tunnel_delta,
+      done: res.done,
+      terminated: res.terminated,
+      truncated: res.truncated,
+      last_action: res.last_action,
+      state: res.state,
+      analysis: res.analysis,
+    });
+    app.cursor = nextIdx;
+    recomputeBest();
+    if (res.terminated) setStatus('Model Stopped (STOP)', 'good');
+    else if (res.truncated) setStatus('Max Moves Reached', 'good');
+    else setStatus(opts.forcedMove ? `Manual Step #${nextIdx}` : `Model Step #${nextIdx}`, 'running');
+    renderAll();
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function runFullOptimize() {
+  const initial = app.frames[0];
+  if (!initial) return;
+  showError('');
+  stopPlayback();
+  app.selectedBuilding = null;
+  setStatus('Optimizing with ppo_layout.pt…', 'running');
+  $('btnOptimize').disabled = true;
+
+  try {
+    const s = initial.state;
+    const res = await apiPost('/api/optimize', {
+      size: s.size,
+      blocked: s.blocked,
+      cars: s.cars.map((c) => ({ start: c.start, goal: c.goal })),
+      max_moves: s.max_moves,
+      initial_cost: s.cost,
+      deterministic: app.deterministic,
+    });
+    app.frames = res.frames;
+    app.bestFrameIndex = res.summary.best_frame_index;
+    app.cursor = 0;
+    if (app.viewMode === 'initial' || app.viewMode === 'best') {
+      app.viewMode = 'current';
+      updateViewButtons();
+    }
+    const saved = res.summary.best_cost_saved;
+    setStatus(saved > 0 ? `Best saved ${Math.round(saved)} cost` : `Completed (${res.summary.steps_taken} steps)`, saved > 0 ? 'good' : 'neutral');
+    renderAll();
+    if (app.frames.length > 1) startPlayback();
+  } catch (err) {
+    showError(err.message);
+    setStatus('Error', 'neutral');
+  } finally {
+    $('btnOptimize').disabled = false;
+  }
+}
+
+function renderKPIs() {
+  const frame = app.viewMode === 'compare' ? app.frames[app.cursor] : activeFrame();
+  const initial = app.frames[0];
+  if (!frame || !initial) return;
+  const s = frame.state;
+  const iS = initial.state;
+
+  const costDelta = s.cost - iS.cost;
+  const tunDelta = s.tunnels - iS.tunnels;
+
+  $('kpiCost').textContent = Math.round(s.cost).toLocaleString();
+  $('kpiInitCost').textContent = Math.round(iS.cost).toLocaleString();
+  const cd = $('kpiCostDelta');
+  cd.textContent = `${costDelta > 0 ? '+' : ''}${Math.round(costDelta)}`;
+  cd.className = costDelta < 0 ? 'delta-good' : costDelta > 0 ? 'delta-bad' : '';
+
+  $('kpiTunnels').textContent = String(s.tunnels);
+  $('kpiInitTunnels').textContent = String(iS.tunnels);
+  const td = $('kpiTunnelDelta');
+  td.textContent = `${tunDelta > 0 ? '+' : ''}${tunDelta}`;
+  td.className = tunDelta < 0 ? 'delta-good' : tunDelta > 0 ? 'delta-bad' : '';
+
+  $('kpiLength').textContent = s.length !== null ? String(s.length) : '—';
+  $('kpiCars').textContent = `${s.cars.length} car${s.cars.length === 1 ? '' : 's'}`;
+
+  $('kpiStep').textContent = `${s.moves_used} / ${s.max_moves}`;
+  const act = frame.last_action;
+  $('kpiLastMove').textContent = act
+    ? (act.type === 'stop' ? 'STOP' : `(${act.from[0]},${act.from[1]}) ${act.direction}`)
+    : 'Initial';
+
+  const rewSum = app.frames.slice(0, app.cursor + 1).reduce((a, f) => a + (f.reward || 0), 0);
+  $('kpiReward').textContent = rewSum.toFixed(2);
+  const bestS = app.frames[app.bestFrameIndex]?.state;
+  $('kpiBest').textContent = bestS ? `${Math.round(bestS.cost)} @ #${app.bestFrameIndex}` : '—';
+}
+
+function renderInspector() {
+  const frame = app.viewMode === 'compare' ? app.frames[app.cursor] : activeFrame();
+  if (!frame) return;
+  const an = frame.analysis || {};
+  $('inspectorValue').textContent = Number.isFinite(an.value_estimate) ? an.value_estimate.toFixed(3) : '—';
+  $('inspectorStopProb').textContent = Number.isFinite(an.stop_prob) ? `${(an.stop_prob * 100).toFixed(2)}%` : '—';
+  $('inspectorValid').textContent = an.valid_action_count ? `${an.valid_action_count} valid` : '—';
+
+  const list = $('candidateList');
+  list.innerHTML = '';
+  (an.top_actions || []).forEach((cand) => {
+    const btn = document.createElement('button');
+    btn.className = 'cand-btn';
+    const label = cand.type === 'stop'
+      ? 'STOP optimization'
+      : `(${cand.from[0]},${cand.from[1]}) → (${cand.to[0]},${cand.to[1]}) [${cand.direction}]`;
+    btn.innerHTML = `<span>${label}</span><span class="cand-prob">${(cand.prob * 100).toFixed(2)}%</span>`;
+    btn.addEventListener('mouseenter', () => { app.previewAction = cand; });
+    btn.addEventListener('mouseleave', () => { app.previewAction = null; });
+    btn.addEventListener('click', () => runStep({ forcedAction: cand.action }));
+    list.appendChild(btn);
+  });
+}
+
+function renderStageChrome() {
+  const frame = app.viewMode === 'compare' ? app.frames[app.cursor] : activeFrame();
+  if (!frame) return;
+  const s = frame.state;
+  $('boardLegend').innerHTML = `
+    <span class="legend-item"><span class="swatch" style="background:#38404d;border:1px solid #6b7280"></span>Building (${s.blocked.length})</span>
+    <span class="legend-item"><span class="swatch" style="background:rgba(251,113,133,0.28);border:1px solid #fb7185"></span>Tunnel (${s.tunnels})</span>
+    ${s.cars.map((_, idx) => `<span class="legend-item"><span class="swatch" style="background:${CAR_COLORS[idx % CAR_COLORS.length]}"></span>Car ${idx + 1}</span>`).join('')}
+  `;
+  $('boardMeta').textContent = `${s.size}×${s.size} · ${app.viewMode.toUpperCase()} · step ${frame.step_index}`;
+
+  const isCompare = app.viewMode === 'compare';
+  $('canvasGridWrap').classList.toggle('split', isCompare);
+  $('primaryBoxHead').style.display = isCompare ? 'flex' : 'none';
+  $('compareCanvasBox').style.display = isCompare ? 'flex' : 'none';
+  if (isCompare && app.frames[0]) {
+    const f0 = app.frames[0];
+    $('primaryBaselineMeta').textContent = `cost ${Math.round(f0.state.cost)} · tunnels ${f0.state.tunnels}`;
+    $('compareBoxTitle').textContent = `Current Step #${frame.step_index}`;
+    $('compareAfterMeta').textContent = `cost ${Math.round(s.cost)} · tunnels ${s.tunnels}`;
+  }
+
+  const maxIdx = Math.max(0, app.frames.length - 1);
+  const slider = $('scrubSlider');
+  slider.max = String(maxIdx);
+  slider.value = String(app.cursor);
+  slider.disabled = maxIdx === 0;
+  $('scrubLabel').textContent = `Step ${app.cursor} / ${maxIdx}`;
+  $('btnPlayPause').disabled = maxIdx === 0;
+  $('btnJumpBest').disabled = maxIdx === 0 || app.bestFrameIndex === app.cursor;
+}
+
+function drawBoardCanvas(canvas, frame, interactiveOverlay = true) {
+  if (!frame) return;
+  const box = canvas.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const sizePx = Math.round(box.width);
+  if (canvas.width !== sizePx * dpr || canvas.height !== sizePx * dpr) {
+    canvas.width = sizePx * dpr;
+    canvas.height = sizePx * dpr;
+  }
+
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, sizePx, sizePx);
+
+  const s = frame.state;
+  const n = s.size;
+  const pad = 22;
+  const boardPx = sizePx - pad - 10;
+  const cell = boardPx / n;
+
+  // Coordinate rulers
+  ctx.fillStyle = '#6b7280';
+  ctx.font = '9px ui-monospace, monospace';
+  const stepTick = n > 20 ? 2 : 1;
+  for (let i = 0; i < n; i += stepTick) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(String(i), pad + (i + 0.5) * cell, pad - 4);
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(i), pad - 5, pad + (i + 0.5) * cell);
+  }
+
+  // Grid surface & lines
+  ctx.fillStyle = '#101215';
+  ctx.fillRect(pad, pad, boardPx, boardPx);
+  ctx.strokeStyle = '#1d2026';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= n; i += 1) {
+    const pos = Math.round(pad + i * cell) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(pos, pad);
+    ctx.lineTo(pos, pad + boardPx);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(pad, pos);
+    ctx.lineTo(pad + boardPx, pos);
+    ctx.stroke();
+  }
+
+  // Policy heatmap lookup
+  const heatMap = new Map();
+  let maxHeat = 1e-6;
+  if (app.showHeatmap && frame.analysis?.building_heat) {
+    frame.analysis.building_heat.forEach(([r, c, h]) => {
+      heatMap.set(`${r},${c}`, h);
+      if (h > maxHeat) maxHeat = h;
+    });
+  }
+
+  // Buildings
+  const lastMove = frame.last_action && frame.last_action.type === 'move' ? frame.last_action : null;
+  s.blocked.forEach(([r, c]) => {
+    const x = pad + c * cell;
+    const y = pad + r * cell;
+    const inset = Math.max(1.5, cell * 0.09);
+    const bw = cell - inset * 2;
+    const isMoved = lastMove && lastMove.valid && lastMove.to[0] === r && lastMove.to[1] === c;
+    const isSel = interactiveOverlay && app.selectedBuilding && app.selectedBuilding[0] === r && app.selectedBuilding[1] === c;
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(x + inset + 1.5, y + inset + 2, bw, bw);
+
+    let fill = '#2b313b';
+    let stroke = '#4b5563';
+    if (app.showHeatmap) {
+      const h = heatMap.get(`${r},${c}`) || 0;
+      const ratio = Math.min(1, h / maxHeat);
+      fill = `rgba(251, 191, 36, ${0.18 + ratio * 0.65})`;
+      stroke = ratio > 0.6 ? '#fbbf24' : '#78622b';
+    } else if (isSel) {
+      fill = '#1e4258';
+      stroke = '#38bdf8';
+    } else if (isMoved) {
+      fill = '#24475a';
+      stroke = '#38bdf8';
+    }
+
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = isSel || isMoved ? 2 : 1;
+    ctx.fillRect(x + inset, y + inset, bw, bw);
+    ctx.strokeRect(x + inset, y + inset, bw, bw);
+
+    // Subtle rooftop bevel
+    if (bw > 8 && !app.showHeatmap) {
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      ctx.fillRect(x + inset + 2, y + inset + 2, bw - 4, Math.max(2, bw * 0.28));
+    }
+  });
+
+  // Tunnel crossings
+  (s.tunnel_cells || []).forEach(([r, c]) => {
+    const cx = pad + (c + 0.5) * cell;
+    const cy = pad + (r + 0.5) * cell;
+    ctx.fillStyle = 'rgba(251, 113, 133, 0.22)';
+    ctx.fillRect(pad + c * cell + 1, pad + r * cell + 1, cell - 2, cell - 2);
+    ctx.strokeStyle = '#fb7185';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, cell * 0.34, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  // Car routes + animated traffic particles
+  s.cars.forEach((car, idx) => {
+    const color = CAR_COLORS[idx % CAR_COLORS.length];
+    const path = car.path || [];
+    if (path.length >= 2) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(2, cell * 0.16);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = 0.84;
+      ctx.beginPath();
+      path.forEach(([r, c], pIdx) => {
+        const px = pad + (c + 0.5) * cell;
+        const py = pad + (r + 0.5) * cell;
+        if (pIdx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      if (app.animateTraffic) {
+        const segs = path.length - 1;
+        const t = ((app.animPhase + idx * 0.23) % 1) * segs;
+        const segIdx = Math.min(segs - 1, Math.floor(t));
+        const frac = t - segIdx;
+        const [r1, c1] = path[segIdx];
+        const [r2, c2] = path[segIdx + 1];
+        const ax = pad + (c1 + (c2 - c1) * frac + 0.5) * cell;
+        const ay = pad + (r1 + (r2 - r1) * frac + 0.5) * cell;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(ax, ay, Math.max(2.6, cell * 0.14), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  });
+
+  // Car start/goal pins
+  s.cars.forEach((car, idx) => {
+    const color = CAR_COLORS[idx % CAR_COLORS.length];
+    const drawPin = ([r, c], label, isGoal) => {
+      const cx = pad + (c + 0.5) * cell;
+      const cy = pad + (r + 0.5) * cell;
+      const radius = Math.max(6, cell * 0.34);
+      ctx.fillStyle = isGoal ? '#0b0c0e' : color;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isGoal ? color : '#0b0c0e';
+      ctx.font = `700 ${Math.max(8, Math.round(cell * 0.31))}px ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx, cy + 0.5);
+    };
+    drawPin(car.start, `S${idx + 1}`, false);
+    drawPin(car.goal, `G${idx + 1}`, true);
+  });
+
+  // Valid manual target highlights when a building is selected
+  if (interactiveOverlay && app.tool === 'move' && app.selectedBuilding) {
+    const [sr, sc] = app.selectedBuilding;
+    const occupied = new Set(s.blocked.map(([r, c]) => `${r},${c}`));
+    s.cars.forEach((car) => {
+      occupied.add(`${car.start[0]},${car.start[1]}`);
+      occupied.add(`${car.goal[0]},${car.goal[1]}`);
+    });
+    DIRS.forEach(([dr, dc]) => {
+      const nr = sr + dr;
+      const nc = sc + dc;
+      if (nr >= 0 && nr < n && nc >= 0 && nc < n && !occupied.has(`${nr},${nc}`)) {
+        ctx.strokeStyle = '#34d399';
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.14)';
+        ctx.lineWidth = 1.8;
+        ctx.fillRect(pad + nc * cell + 2, pad + nr * cell + 2, cell - 4, cell - 4);
+        ctx.strokeRect(pad + nc * cell + 2, pad + nr * cell + 2, cell - 4, cell - 4);
+      }
+    });
+  }
+
+  const drawArrow = (from, to, color) => {
+    const x1 = pad + (from[1] + 0.5) * cell;
+    const y1 = pad + (from[0] + 0.5) * cell;
+    const x2 = pad + (to[1] + 0.5) * cell;
+    const y2 = pad + (to[0] + 0.5) * cell;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const head = Math.max(5, cell * 0.24);
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - head * Math.cos(ang - Math.PI / 6), y2 - head * Math.sin(ang - Math.PI / 6));
+    ctx.lineTo(x2 - head * Math.cos(ang + Math.PI / 6), y2 - head * Math.sin(ang + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  if (lastMove) drawArrow(lastMove.from, lastMove.to, lastMove.valid ? '#38bdf8' : '#fb7185');
+  if (interactiveOverlay && app.previewAction && app.previewAction.type === 'move') {
+    drawArrow(app.previewAction.from, app.previewAction.to, '#fbbf24');
+  }
+  if (interactiveOverlay && app.hoverCell) {
+    const [hr, hc] = app.hoverCell;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(pad + hc * cell + 0.5, pad + hr * cell + 0.5, cell - 1, cell - 1);
+  }
+}
+
+function renderCanvases() {
+  if (!app.frames.length) return;
+  if (app.viewMode === 'compare') {
+    drawBoardCanvas($('gridCanvas'), app.frames[0], false);
+    drawBoardCanvas($('compareCanvas'), app.frames[app.cursor], false);
+  } else {
+    drawBoardCanvas($('gridCanvas'), activeFrame(), true);
+  }
+}
+
+function drawTrajectoryChart() {
+  const canvas = $('trajCanvas');
+  const box = canvas.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(box.width);
+  const h = Math.round(box.height);
+  if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  if (!app.frames.length) return;
+  const pad = { l: 48, r: 40, t: 14, b: 24 };
+  const pw = w - pad.l - pad.r;
+  const ph = h - pad.t - pad.b;
+
+  const costs = app.frames.map((f) => f.state.cost);
+  const tunnels = app.frames.map((f) => f.state.tunnels);
+  const n = app.frames.length;
+
+  let cMin = Math.min(...costs);
+  let cMax = Math.max(...costs);
+  if (cMin === cMax) { cMin -= 10; cMax += 10; }
+  else { const m = (cMax - cMin) * 0.1; cMin -= m; cMax += m; }
+  const tMax = Math.max(1, ...tunnels);
+
+  const xPx = (i) => pad.l + (n <= 1 ? 0.5 : i / (n - 1)) * pw;
+  const yCost = (v) => pad.t + (1 - (v - cMin) / (cMax - cMin)) * ph;
+  const yTun = (v) => pad.t + (1 - v / tMax) * ph;
+
+  ctx.font = '10px ui-monospace, monospace';
+  for (let i = 0; i <= 3; i += 1) {
+    const yy = Math.round(pad.t + (ph * i) / 3) + 0.5;
+    ctx.strokeStyle = '#20232a';
+    ctx.beginPath();
+    ctx.moveTo(pad.l, yy);
+    ctx.lineTo(w - pad.r, yy);
+    ctx.stroke();
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(Math.round(cMax - ((cMax - cMin) * i) / 3).toString(), pad.l - 6, yy);
+
+    ctx.fillStyle = '#fb7185';
+    ctx.textAlign = 'left';
+    ctx.fillText((tMax - (tMax * i) / 3).toFixed(1), w - pad.r + 6, yy);
+  }
+
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  costs.forEach((v, i) => {
+    const px = xPx(i);
+    const py = yCost(v);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  ctx.strokeStyle = '#fb7185';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  tunnels.forEach((v, i) => {
+    const px = xPx(i);
+    const py = yTun(v);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const cx = xPx(app.cursor);
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, pad.t);
+  ctx.lineTo(cx, pad.t + ph);
+  ctx.stroke();
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(cx, yCost(costs[app.cursor]), 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#8b949e';
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillText('step 0', pad.l, h - 6);
+  ctx.textAlign = 'right';
+  ctx.fillText(`step ${n - 1}`, w - pad.r, h - 6);
+}
+
+function renderMoveLog() {
+  const container = $('moveLog');
+  container.innerHTML = '';
+  const moves = app.frames.slice(1);
+  $('logCount').textContent = `${moves.length} move${moves.length === 1 ? '' : 's'}`;
+  if (!moves.length) {
+    container.innerHTML = '<div style="color:var(--text-muted);padding:12px;">Run "Optimize Full Episode", "Single Model Step", or move a building manually on the grid.</div>';
+    return;
+  }
+
+  moves.forEach((f) => {
+    const row = document.createElement('div');
+    row.className = 'log-row' + (f.step_index === app.cursor ? ' current' : '');
+    const act = f.last_action;
+    const desc = act?.type === 'stop'
+      ? 'STOP'
+      : `(${act.from[0]},${act.from[1]}) → (${act.to[0]},${act.to[1]}) [${act.direction}]${act.valid ? '' : ' INVALID'}`;
+    const dCost = Math.round(f.cost_delta);
+    const cls = dCost < 0 ? 'delta-good' : dCost > 0 ? 'delta-bad' : '';
+    row.innerHTML = `
+      <span style="color:var(--text-dim)">#${f.step_index}</span>
+      <span>${desc}</span>
+      <span class="${cls}">${dCost > 0 ? '+' : ''}${dCost} cost</span>
+      <span style="color:var(--text-dim)">r=${f.reward.toFixed(2)}</span>
+    `;
+    row.addEventListener('click', () => {
+      stopPlayback();
+      if (app.viewMode === 'initial' || app.viewMode === 'best') {
+        app.viewMode = 'current';
+        updateViewButtons();
+      }
+      app.cursor = f.step_index;
+      renderAll();
+    });
+    container.appendChild(row);
+  });
+}
+
+function renderAll() {
+  renderKPIs();
+  renderInspector();
+  renderStageChrome();
+  renderCanvases();
+  drawTrajectoryChart();
+  renderMoveLog();
+}
+
+function updateViewButtons() {
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === app.viewMode));
+}
+
+function cellFromPointer(canvas, ev) {
+  const frame = activeFrame();
+  if (!frame) return null;
+  const rect = canvas.getBoundingClientRect();
+  const pad = 22;
+  const boardPx = rect.width - pad - 10;
+  const x = ev.clientX - rect.left - pad;
+  const y = ev.clientY - rect.top - pad;
+  if (x < 0 || y < 0 || x >= boardPx || y >= boardPx) return null;
+  const n = frame.state.size;
+  return [
+    Math.min(n - 1, Math.max(0, Math.floor((y / boardPx) * n))),
+    Math.min(n - 1, Math.max(0, Math.floor((x / boardPx) * n))),
+  ];
+}
+
+function handleBoardClick(cell) {
+  const frame = activeFrame();
+  if (!frame || app.viewMode === 'compare') return;
+  const [r, c] = cell;
+  const s = frame.state;
+
+  if (app.tool === 'move') {
+    const isBld = s.blocked.some(([br, bc]) => br === r && bc === c);
+    if (app.selectedBuilding) {
+      const [sr, sc] = app.selectedBuilding;
+      if (sr === r && sc === c) {
+        app.selectedBuilding = null;
+        return;
+      }
+      if (Math.abs(sr - r) + Math.abs(sc - c) === 1 && !isBld) {
+        runStep({ forcedMove: { from: [sr, sc], to: [r, c] } });
+        return;
+      }
+    }
+    app.selectedBuilding = isBld ? [r, c] : null;
+  } else if (app.tool === 'car') {
+    const carIdx = Number($('carSelect').value);
+    const ep = $('endpointSelect').value;
+    const nextCars = s.cars.map((car) => ({ start: [...car.start], goal: [...car.goal] }));
+    nextCars[carIdx][ep] = [r, c];
+    const nextBlocked = s.blocked.filter(([br, bc]) => !(br === r && bc === c));
+    applyCustomEdit(s.size, nextBlocked, nextCars);
+  }
+}
+
+function paintBuildingAt(cell, add) {
+  const frame = activeFrame();
+  if (!frame) return;
+  const [r, c] = cell;
+  const s = frame.state;
+  const isEndpoint = s.cars.some(
+    (car) => (car.start[0] === r && car.start[1] === c) || (car.goal[0] === r && car.goal[1] === c)
+  );
+  if (isEndpoint) {
+    showError('Cannot place a building on a car start or goal pin.');
+    return;
+  }
+  const exists = s.blocked.some(([br, bc]) => br === r && bc === c);
+  if (exists === add) return;
+  const nextBlocked = add
+    ? [...s.blocked, [r, c]]
+    : s.blocked.filter(([br, bc]) => !(br === r && bc === c));
+  applyCustomEdit(s.size, nextBlocked, s.cars);
+}
+
+const gridCanvas = $('gridCanvas');
+gridCanvas.addEventListener('mousemove', (ev) => {
+  const cell = cellFromPointer(gridCanvas, ev);
+  app.hoverCell = cell;
+  const frame = activeFrame();
+  if (cell && frame) {
+    const [r, c] = cell;
+    const s = frame.state;
+    const isBld = s.blocked.some(([br, bc]) => br === r && bc === c);
+    const isTun = (s.tunnel_cells || []).some(([tr, tc]) => tr === r && tc === c);
+    const tags = [];
+    if (isBld) tags.push('Building');
+    if (isTun) tags.push('Tunnel');
+    s.cars.forEach((car, idx) => {
+      if (car.start[0] === r && car.start[1] === c) tags.push(`Car ${idx + 1} Start`);
+      if (car.goal[0] === r && car.goal[1] === c) tags.push(`Car ${idx + 1} Goal`);
+    });
+    if (isBld && frame.analysis?.building_heat) {
+      const hit = frame.analysis.building_heat.find(([hr, hc]) => hr === r && hc === c);
+      if (hit) tags.push(`policy ${(hit[2] * 100).toFixed(2)}%`);
+    }
+    $('cellReadout').textContent = `(${r}, ${c})${tags.length ? ' · ' + tags.join(' · ') : ' · Empty'}`;
+
+    if (app.isPainting && app.tool === 'building') {
+      const key = `${r},${c}`;
+      if (key !== app.lastPaintKey) {
+        app.lastPaintKey = key;
+        paintBuildingAt(cell, app.paintAdd);
+      }
+    }
+  } else {
+    $('cellReadout').textContent = 'Hover grid to inspect cells';
+  }
+});
+
+gridCanvas.addEventListener('mouseleave', () => {
+  app.hoverCell = null;
+  $('cellReadout').textContent = 'Hover grid to inspect cells';
+});
+
+gridCanvas.addEventListener('mousedown', (ev) => {
+  const cell = cellFromPointer(gridCanvas, ev);
+  if (!cell) return;
+  if (app.tool === 'building') {
+    const frame = activeFrame();
+    if (!frame) return;
+    const exists = frame.state.blocked.some(([br, bc]) => br === cell[0] && bc === cell[1]);
+    app.isPainting = true;
+    app.paintAdd = !exists;
+    app.lastPaintKey = `${cell[0]},${cell[1]}`;
+    paintBuildingAt(cell, app.paintAdd);
+  } else {
+    handleBoardClick(cell);
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  app.isPainting = false;
+  app.lastPaintKey = null;
+});
+
+// Trajectory click-to-seek
+$('trajCanvas').addEventListener('click', (ev) => {
+  if (app.frames.length <= 1) return;
+  const rect = $('trajCanvas').getBoundingClientRect();
+  const pw = rect.width - 48 - 40;
+  const rel = (ev.clientX - rect.left - 48) / pw;
+  const idx = Math.min(app.frames.length - 1, Math.max(0, Math.round(rel * (app.frames.length - 1))));
+  stopPlayback();
+  if (app.viewMode === 'initial' || app.viewMode === 'best') {
+    app.viewMode = 'current';
+    updateViewButtons();
+  }
+  app.cursor = idx;
+  renderAll();
+});
+
+// Keyboard shortcuts
+window.addEventListener('keydown', (ev) => {
+  if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT') return;
+  if (ev.code === 'Space') {
+    ev.preventDefault();
+    if (app.playing) stopPlayback();
+    else startPlayback();
+  } else if (ev.code === 'Enter') {
+    ev.preventDefault();
+    runStep();
+  } else if (ev.code === 'ArrowLeft' && !app.selectedBuilding) {
+    if (app.cursor > 0) { stopPlayback(); app.cursor -= 1; renderAll(); }
+  } else if (ev.code === 'ArrowRight' && !app.selectedBuilding) {
+    if (app.cursor < app.frames.length - 1) { stopPlayback(); app.cursor += 1; renderAll(); }
+  } else if (app.selectedBuilding) {
+    const keyMap = {
+      KeyW: [-1, 0], ArrowUp: [-1, 0],
+      KeyS: [1, 0], ArrowDown: [1, 0],
+      KeyA: [0, -1], ArrowLeft: [0, -1],
+      KeyD: [0, 1], ArrowRight: [0, 1],
+    };
+    const delta = keyMap[ev.code];
+    if (delta) {
+      ev.preventDefault();
+      const [sr, sc] = app.selectedBuilding;
+      runStep({ forcedMove: { from: [sr, sc], to: [sr + delta[0], sc + delta[1]] } });
+    }
+  }
+});
+
+// Bindings
+$('inputSize').addEventListener('input', (e) => { $('valSize').textContent = `${e.target.value}×${e.target.value}`; });
+$('inputCars').addEventListener('input', (e) => { $('valCars').textContent = e.target.value; });
+$('inputDensity').addEventListener('input', (e) => { $('valDensity').textContent = `${e.target.value}%`; });
+$('btnRandomSeed').addEventListener('click', () => {
+  $('inputSeed').value = String(Math.floor(Math.random() * 100000));
+  generateScenario();
+});
+$('btnGenerate').addEventListener('click', generateScenario);
+document.querySelectorAll('[data-preset]').forEach((b) => {
+  b.addEventListener('click', () => loadPreset(b.dataset.preset));
+});
+
+const TOOL_HINTS = {
+  move: 'Click a building to select it, then click an adjacent empty cell (or press WASD/Arrows) to shift it manually.',
+  building: 'Click or drag across grid cells to paint or erase buildings.',
+  car: 'Choose a car & pin (Start/Goal), then click any grid cell to move it, or add/remove cars.',
+  inspect: 'Hover any grid cell to inspect coordinates, tunnels, and neural policy attention.',
+};
+
+document.querySelectorAll('[data-tool]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    app.tool = btn.dataset.tool;
+    app.selectedBuilding = null;
+    document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b === btn));
+    $('carControls').style.display = app.tool === 'car' ? 'flex' : 'none';
+    $('toolHint').textContent = TOOL_HINTS[app.tool];
+  });
+});
+
+document.querySelectorAll('[data-view]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    stopPlayback();
+    app.viewMode = btn.dataset.view;
+    updateViewButtons();
+    renderAll();
+  });
+});
+
+$('btnAddCar').addEventListener('click', () => {
+  const f = activeFrame();
+  if (!f || f.state.cars.length >= 6) return;
+  const s = f.state;
+  const used = new Set(s.blocked.map(([r, c]) => `${r},${c}`));
+  s.cars.forEach((c) => {
+    used.add(`${c.start[0]},${c.start[1]}`);
+    used.add(`${c.goal[0]},${c.goal[1]}`);
+  });
+  const free = [];
+  for (let r = 0; r < s.size; r += 1) {
+    for (let c = 0; c < s.size; c += 1) {
+      if ((r === 0 || r === s.size - 1 || c === 0 || c === s.size - 1) && !used.has(`${r},${c}`)) {
+        free.push([r, c]);
+      }
+    }
+  }
+  if (free.length < 2) {
+    showError('Not enough free perimeter cells for a new car.');
+    return;
+  }
+  const nextCars = [...s.cars, { start: free[0], goal: free[Math.floor(free.length / 2)] }];
+  applyCustomEdit(s.size, s.blocked, nextCars);
+});
+
+$('btnRemoveCar').addEventListener('click', () => {
+  const f = activeFrame();
+  if (!f || f.state.cars.length <= 1) return;
+  applyCustomEdit(f.state.size, f.state.blocked, f.state.cars.slice(0, -1));
+});
+
+$('btnClearBuildings').addEventListener('click', () => {
+  const f = activeFrame();
+  if (f) applyCustomEdit(f.state.size, [], f.state.cars);
+});
+
+$('btnResetInitial').addEventListener('click', () => {
+  if (app.frames.length) setSingleFrame(app.frames[0].state, app.frames[0].analysis, 'Reset to Initial');
+});
+
+$('modeGreedy').addEventListener('click', () => {
+  app.deterministic = true;
+  $('modeGreedy').classList.add('active');
+  $('modeStochastic').classList.remove('active');
+});
+
+$('modeStochastic').addEventListener('click', () => {
+  app.deterministic = false;
+  $('modeStochastic').classList.add('active');
+  $('modeGreedy').classList.remove('active');
+});
+
+$('btnOptimize').addEventListener('click', runFullOptimize);
+$('btnStepOnce').addEventListener('click', () => runStep());
+$('btnJumpBest').addEventListener('click', () => {
+  stopPlayback();
+  if (app.viewMode === 'initial' || app.viewMode === 'best') {
+    app.viewMode = 'current';
+    updateViewButtons();
+  }
+  app.cursor = app.bestFrameIndex;
+  renderAll();
+});
+
+$('btnPlayPause').addEventListener('click', () => {
+  if (app.playing) stopPlayback();
+  else startPlayback();
+});
+$('speedSelect').addEventListener('change', () => { if (app.playing) startPlayback(); });
+$('scrubSlider').addEventListener('input', (e) => {
+  stopPlayback();
+  if (app.viewMode === 'initial' || app.viewMode === 'best') {
+    app.viewMode = 'current';
+    updateViewButtons();
+  }
+  app.cursor = Number(e.target.value);
+  renderAll();
+});
+
+$('btnAnimTraffic').addEventListener('click', () => {
+  app.animateTraffic = !app.animateTraffic;
+  $('btnAnimTraffic').classList.toggle('on', app.animateTraffic);
+  $('btnAnimTraffic').textContent = `Traffic Flow: ${app.animateTraffic ? 'ON' : 'OFF'}`;
+});
+
+$('btnHeatmap').addEventListener('click', () => {
+  app.showHeatmap = !app.showHeatmap;
+  $('btnHeatmap').classList.toggle('on', app.showHeatmap);
+  $('btnHeatmap').textContent = `Policy Heatmap: ${app.showHeatmap ? 'ON' : 'OFF'}`;
+});
+
+$('btnExport').addEventListener('click', () => {
+  const frame = activeFrame();
+  if (!frame) return;
+  const blob = new Blob([JSON.stringify({
+    model: app.modelInfo?.model_path || 'ppo_layout.pt',
+    step_index: frame.step_index,
+    state: frame.state,
+    analysis: frame.analysis,
+  }, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `optimized_layout_step_${frame.step_index}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+window.addEventListener('resize', () => {
+  renderCanvases();
+  drawTrajectoryChart();
+});
+
+function animationLoop() {
+  if (app.animateTraffic) {
+    app.animPhase = (app.animPhase + 0.0055) % 1;
+  }
+  if (app.frames.length) {
+    renderCanvases();
+  }
+  requestAnimationFrame(animationLoop);
+}
+
+async function init() {
+  try {
+    app.modelInfo = await apiGet('/api/model-info');
+    $('modelSubtitle').textContent = `${app.modelInfo.model_path} · ${app.modelInfo.network} (${app.modelInfo.obs_dim}→${app.modelInfo.n_actions})`;
+    await loadPreset('crossroads');
+    requestAnimationFrame(animationLoop);
+  } catch (err) {
+    showError(`Failed to initialize: ${err.message}`);
+  }
+}
+
+init();
+</script>
+</body>
+</html>

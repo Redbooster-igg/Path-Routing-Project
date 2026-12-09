@@ -5,16 +5,13 @@ from pathlib import Path
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
-from sb3_contrib import MaskablePPO
-from sb3_contrib.common.wrappers import ActionMasker
-from stable_baselines3.common.env_util import make_vec_env
-from stable_baselines3.common.vec_env import SubprocVecEnv
 
 from grid import BUILDING, TUNNEL_COST, astar, reserve_path
 
 MAX_GRID_SIZE=30
 MAX_CARS=6
-CHANNELS=6  # buildings, active area, time, size, paths, tunnels
+STOP_ACTION=MAX_GRID_SIZE * MAX_GRID_SIZE * 4
+CHANNELS=7  # buildings, active area, time, size, paths, tunnels, endpoints
 CAR_FEATURES=5
 OBSERVATION_SIZE=CHANNELS*MAX_GRID_SIZE*MAX_GRID_SIZE+CAR_FEATURES*MAX_CARS
 
@@ -84,7 +81,7 @@ class LayoutEnv(gym.Env):
         self.observation_space=spaces.Box(
             0.0, 1.0, shape=(OBSERVATION_SIZE,), dtype=np.float32
         )
-        self.action_space=spaces.Discrete(MAX_GRID_SIZE * MAX_GRID_SIZE * 4)
+        self.action_space=spaces.Discrete(STOP_ACTION + 1)
 
     def _sample_cars(self, size, requested_count):
         perimeter=[]
@@ -92,7 +89,6 @@ class LayoutEnv(gym.Env):
             for c in range(size):
                 if r in (0, size - 1) or c in (0, size - 1):
                     perimeter.append((r,c))
-
         # Small boards cannot support as many independent routes reliably.
         count=min(requested_count, max(1, size // 5))
         while count:
@@ -123,6 +119,8 @@ class LayoutEnv(gym.Env):
         for (r,c), count in path_counts.items():
             if count > 1:
                 board[5, r,c]=1.0
+        for r, c in self.endpoints:
+            board[6, r, c]=1.0
 
         car_features=np.zeros((MAX_CARS, CAR_FEATURES), dtype=np.float32)
         coordinate_scale=MAX_GRID_SIZE - 1
@@ -136,6 +134,34 @@ class LayoutEnv(gym.Env):
             )
         return np.concatenate((board.flatten(), car_features.flatten()))
 
+    def _layout_potential(self):
+        """Dense potential encouraging clearance around tunnels and active paths."""
+        if self.tunnels is None or not self.paths:
+            return 0.0
+        path_counts = {}
+        for path in self.paths:
+            for cell in set(path):
+                path_counts[cell] = path_counts.get(cell, 0) + 1
+
+        tunnel_zone = set()
+        path_zone = set()
+        for (r, c), cnt in path_counts.items():
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    path_zone.add((r + dr, c + dc))
+            if cnt > 1:
+                for dr in range(-2, 3):
+                    for dc in range(-2, 3):
+                        tunnel_zone.add((r + dr, c + dc))
+
+        pressure = 0.0
+        for cell in self.blocked:
+            if cell in tunnel_zone:
+                pressure += 1.0
+            elif cell in path_zone:
+                pressure += 0.35
+        return -0.05 * pressure
+
     def action_masks(self):
         mask=np.zeros(self.action_space.n, dtype=bool)
         for r,c in self.blocked:
@@ -145,6 +171,20 @@ class LayoutEnv(gym.Env):
                         and (nr, nc) not in self.blocked
                         and (nr, nc) not in self.endpoints):
                     mask[(r * MAX_GRID_SIZE + c) * 4 + direction]=True
+        for action in self._rejected:
+            mask[action]=False
+        if not mask.any():
+            self._rejected.clear()
+            for r,c in self.blocked:
+                for direction, (dr, dc) in enumerate(MOVES):
+                    nr, nc=r + dr,c + dc
+                    if (0 <= nr < self.size and 0 <= nc < self.size
+                            and (nr, nc) not in self.blocked
+                            and (nr, nc) not in self.endpoints):
+                        mask[(r * MAX_GRID_SIZE + c) * 4 + direction]=True
+        # Only allow STOP once all tunnels are cleared (or if no moves exist).
+        if self.tunnels == 0 or not mask.any():
+            mask[STOP_ACTION]=True
         return mask
 
     def reset(self, seed=None, options=None):
@@ -175,6 +215,7 @@ class LayoutEnv(gym.Env):
             self.blocked, self.cars, self.size
         )
         self.moves_used=0
+        self._rejected=set()
         self.initial_cost=self.cost
         return self._obs(), {
             "size": self.size,
@@ -184,8 +225,18 @@ class LayoutEnv(gym.Env):
         }
 
     def step(self, action):
+        action=int(action)
+        if action == STOP_ACTION:
+            return self._obs(), 0.0, True, False, {
+                "cost": self.cost,
+                "tunnels": self.tunnels,
+                "valid": True,
+                "stopped": True,
+                "size": self.size,
+                "n_cars": len(self.cars),
+            }
         self.moves_used += 1
-        cell_index, direction=divmod(int(action), 4)
+        cell_index, direction=divmod(action, 4)
         r,c=divmod(cell_index, MAX_GRID_SIZE)
         dr, dc=MOVES[direction]
         nxt=(r + dr,c + dc)
@@ -200,6 +251,7 @@ class LayoutEnv(gym.Env):
         reward=-1.0
         if valid:
             old_cost=self.cost
+            old_potential=self._layout_potential()
             self.blocked.remove((r,c))
             self.blocked.add(nxt)
             new_result=calculate_scenario_cost(self.blocked, self.cars, self.size)
@@ -207,9 +259,14 @@ class LayoutEnv(gym.Env):
                 self.blocked.remove(nxt)
                 self.blocked.add((r,c))
                 valid=False
+                self._rejected.add(int(action))
             else:
                 self.cost, self.length, self.tunnels, self.paths=new_result
-                reward=float(np.clip((old_cost - self.cost) / SCALE, -5.0, 5.0))
+                new_potential=self._layout_potential()
+                cost_delta=float(np.clip((old_cost-self.cost)/SCALE, -5.0, 5.0))
+                shaping=float(np.clip(new_potential - old_potential, -0.25, 0.25))
+                reward=cost_delta + shaping
+                self._rejected.clear()
 
         truncated=self.moves_used >= self.max_moves
         info={
@@ -221,11 +278,8 @@ class LayoutEnv(gym.Env):
         }
         return self._obs(), reward, False, truncated, info
 
-def mask_fn(env):
-    return env.unwrapped.action_masks()
-
 def make_env(**kwargs):
-    return ActionMasker(LayoutEnv(**kwargs), mask_fn)
+    return LayoutEnv(**kwargs)
 
 def check():
     env=LayoutEnv()
@@ -241,7 +295,11 @@ def check():
     print("dynamic environment check passed")
 
 
-def train(total_timesteps=20_000, n_envs=10, config=None):
+def train_reference(total_timesteps=20_000, n_envs=10, config=None):
+    from sb3_contrib import MaskablePPO
+    from stable_baselines3.common.env_util import make_vec_env
+    from stable_baselines3.common.vec_env import SubprocVecEnv
+
     config={**DEFAULT_CONFIG, **(config or {})}
     env=make_vec_env(
         make_env,
@@ -295,7 +353,9 @@ def run_policy(model, env, seed):
     return start_cost, info["cost"], info["tunnels"], info["size"], info["n_cars"]
 
 
-def evaluate(episodes=40, first_seed=0, config=None):
+def evaluate_reference(episodes=40, first_seed=0, config=None):
+    from sb3_contrib import MaskablePPO
+
     model=MaskablePPO.load(MODEL_PATH)
     env=make_env(**(config or load_config()))
     results=[run_policy(model, env, seed) for seed in range(first_seed, first_seed + episodes)]
@@ -316,11 +376,43 @@ def evaluate(episodes=40, first_seed=0, config=None):
     env.close()
 
 
+def train(total_timesteps=100_000, config=None, seed=1, steps_per_epoch=8192,
+          dashboard=True, dashboard_port=8765, dashboard_hold=True):
+    """Train the hand-written PPO from ppo1.py on LayoutEnv."""
+    from ppo1 import train_layout
+
+    train_layout(
+        total_timesteps=total_timesteps,
+        config={**DEFAULT_CONFIG, **(config or {})},
+        seed=seed,
+        steps_per_epoch=steps_per_epoch,
+        dashboard=dashboard,
+        dashboard_port=dashboard_port,
+        dashboard_hold=dashboard_hold,
+    )
+
+
+def evaluate(episodes=10, seed=1):
+    """Evaluate the hand-written PPO checkpoint on fresh layout scenarios."""
+    from ppo1 import evaluate_layout
+
+    evaluate_layout(episodes=episodes, seed=seed)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--train", nargs="?", const=20_000, type=int, metavar="TIMESTEPS")
+    parser.add_argument("--train", nargs="?", const=100_000, type=int, metavar="TIMESTEPS")
     parser.add_argument("--eval", action="store_true")
+    parser.add_argument("--reference-train", nargs="?", const=20_000, type=int, metavar="TIMESTEPS")
+    parser.add_argument("--reference-eval", action="store_true")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--episodes", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--steps-per-epoch", type=int, default=8192)
+    parser.add_argument("--n-envs", type=int, default=10)
+    parser.add_argument("--no-dashboard", action="store_true")
+    parser.add_argument("--dashboard-port", type=int, default=8765)
+    parser.add_argument("--no-dashboard-hold", action="store_true")
     parser.add_argument("--min-size", type=int)
     parser.add_argument("--max-size", type=int)
     parser.add_argument("--max-cars", type=int)
@@ -337,9 +429,29 @@ def main():
     }
     overrides={key: value for key, value in overrides.items() if value is not None}
     if args.train is not None:
-        train(args.train, config={**DEFAULT_CONFIG, **overrides})
+        train(
+            args.train,
+            config={**DEFAULT_CONFIG, **overrides},
+            seed=args.seed,
+            steps_per_epoch=args.steps_per_epoch,
+            dashboard=not args.no_dashboard,
+            dashboard_port=args.dashboard_port,
+            dashboard_hold=not args.no_dashboard_hold,
+        )
     elif args.eval:
-        evaluate(config={**load_config(), **overrides})
+        evaluate(episodes=args.episodes, seed=args.seed)
+    elif args.reference_train is not None:
+        train_reference(
+            args.reference_train,
+            n_envs=args.n_envs,
+            config={**DEFAULT_CONFIG, **overrides},
+        )
+    elif args.reference_eval:
+        evaluate_reference(
+            episodes=args.episodes,
+            first_seed=args.seed,
+            config={**load_config(), **overrides},
+        )
     else:
         check()
 
