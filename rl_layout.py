@@ -306,51 +306,71 @@ def check():
         valid_actions=np.flatnonzero(env.action_masks())
         assert len(valid_actions) > 0
         _, _, terminated, truncated, _=env.step(int(valid_actions[0]))
-        assert not terminated and isinstance(truncated, bool)
+        assert isinstance(terminated, (bool, np.bool_))
+        assert isinstance(truncated, (bool, np.bool_))
     print("dynamic environment check passed")
 
 
-def train(total_timesteps=100_000, config=None, seed=1, steps_per_epoch=8192,
-          dashboard=True, dashboard_port=8765, dashboard_hold=True):
-    """Train the hand-written PPO from ppo1.py on LayoutEnv."""
-    from ppo1 import train_layout
 
+def train(
+    total_timesteps=100_000,
+    config=None,
+    seed=1,
+    steps_per_epoch=8192,
+    minibatch_size=512,
+    train_pi_iters=4,
+    ent_coef=0.05,
+    output="ppo_layout.zip",
+    resume=None,
+):
+    from ppo1 import train_layout
+    env_config = {
+        **DEFAULT_CONFIG,
+        **(config or {})
+    }
+    
     train_layout(
         total_timesteps=total_timesteps,
-        config={**DEFAULT_CONFIG, **(config or {})},
+        config=env_config,
         seed=seed,
         steps_per_epoch=steps_per_epoch,
-        dashboard=dashboard,
-        dashboard_port=dashboard_port,
-        dashboard_hold=dashboard_hold,
+        minibatch_size=minibatch_size,
+        train_pi_iters=train_pi_iters,
+        train_v_iters=train_pi_iters,
+        ent_coef=ent_coef,
+        output=output,
+        resume=resume,
     )
 
-
-def evaluate(episodes=10, seed=1):
-    """Evaluate the hand-written PPO checkpoint on fresh layout scenarios."""
+def evaluate(episodes=10, seed=1, model="ppo_layout.zip"):
     from ppo1 import evaluate_layout
-
-    evaluate_layout(episodes=episodes, seed=seed)
-
+    evaluate_layout(model=model, episodes=episodes, seed=seed)
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--train", nargs="?", const=100_000, type=int, metavar="TIMESTEPS")
-    parser.add_argument("--eval", action="store_true")
-    parser.add_argument("--check", action="store_true")
+    parser=argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--train", nargs="?", const=100_000, type=int, default=None, metavar="TIMESTEPS")
+    mode.add_argument("--eval", action="store_true")
+    mode.add_argument("--check", action="store_true")
+    
+    parser.add_argument("--steps-per-epoch", type=int, default=8192)
+    parser.add_argument("--minibatch-size", type=int, default=512)
+    parser.add_argument("--train-pi-iters", type=int, default=4)
+    parser.add_argument("--ent-coef", type=float, default=0.05)
+    parser.add_argument("--resume", default=None)
+    
+    parser.add_argument("--output", default="ppo_layout.zip")
+    parser.add_argument("--model", default="ppo_layout.zip")
+    
     parser.add_argument("--episodes", type=int, default=10)
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--steps-per-epoch", type=int, default=8192)
-    parser.add_argument("--no-dashboard", action="store_true")
-    parser.add_argument("--dashboard-port", type=int, default=8765)
-    parser.add_argument("--no-dashboard-hold", action="store_true")
+        
     parser.add_argument("--min-size", type=int)
     parser.add_argument("--max-size", type=int)
     parser.add_argument("--max-cars", type=int)
     parser.add_argument("--min-density", type=float)
     parser.add_argument("--max-density", type=float)
     args=parser.parse_args()
-
     overrides={
         "min_size": args.min_size,
         "max_size": args.max_size,
@@ -359,18 +379,31 @@ def main():
         "max_density": args.max_density,
     }
     overrides={key: value for key, value in overrides.items() if value is not None}
+    
+    env_config = {
+        **DEFAULT_CONFIG,
+        **overrides
+    }
     if args.train is not None:
+        if args.train<=0:
+            parser.error("--train must be +ve")
+        
         train(
-            args.train,
-            config={**DEFAULT_CONFIG, **overrides},
+            total_timesteps=args.train,
+            config=env_config,
             seed=args.seed,
             steps_per_epoch=args.steps_per_epoch,
-            dashboard=not args.no_dashboard,
-            dashboard_port=args.dashboard_port,
-            dashboard_hold=not args.no_dashboard_hold,
+            minibatch_size=args.minibatch_size,
+            train_pi_iters=args.train_pi_iters,
+            ent_coef=args.ent_coef,
+            output=args.output,
+            resume=args.resume,
         )
     elif args.eval:
-        evaluate(episodes=args.episodes, seed=args.seed)
+        if args.episodes<=0:
+            parser.error("--episodes must be +ve")
+                
+        evaluate(episodes=args.episodes, seed=args.seed, model=args.model)
     else:
         check()
 

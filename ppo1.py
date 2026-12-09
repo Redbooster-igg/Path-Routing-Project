@@ -12,7 +12,7 @@ from sb3_contrib import MaskablePPO
 from sb3_contrib.common.maskable.policies import (MaskableActorCriticPolicy)
 from sb3_contrib.common.wrappers import ActionMasker
 from sb3_contrib.common.maskable.utils import get_action_masks
-from sb3_contrib.common.torch_layers import FlattenExtractor
+from stable_baselines3.common.torch_layers import FlattenExtractor
 from torch.optim.adam import Adam as Adam
 
 # Actor Policy
@@ -146,7 +146,7 @@ class MyPPOPolicy(MaskableActorCriticPolicy):
             kwargs.setdefault("net_arch", [])
             kwargs.setdefault("ortho_init", False)
             kwargs.setdefault("normalize_images", False)
-            super.__init__(*args, **kwargs)
+            super().__init__(*args, **kwargs)
             
     def _build(self, lr_schedule):
         actor, critic = make_networks()
@@ -218,7 +218,7 @@ def train(args):
         if n_steps<=1:
             raise ValueError("PPO requires atleast 2 rollout steps")
         
-        batch_size = min(args.minbatch_size, n_steps)
+        batch_size = min(args.minibatch_size, n_steps)
         if batch_size <= 1:
             raise ValueError("batch_size must be greater than 1")
 
@@ -258,26 +258,26 @@ def train(args):
                 tensorboard_log="./logs",
                 device="auto"
             )
-            model.learn(
-                total_timesteps=total_timesteps,
-                reset_num_timesteps=(resume_from is None)
+        model.learn(
+            total_timesteps=total_timesteps,
+            reset_num_timesteps=(resume_from is None)
+        )
+        
+        output_path = Path(args.output)
+        if output_path.suffix != ".zip":
+            output_path=output_path.with_suffix(".zip")
+            
+        output_path.parent.mkdir(parents=True,exist_ok=True)
+        model.save(str(output_path))
+        
+        metadata_path=Path(f"{output_path}.meta.json")
+        with metadata_path.open("w") as f:
+            json.dump(
+                {"env_kwargs": env_kwargs},f, indent=2
             )
-            
-            output_path = Path(args.output)
-            if output_path.suffix != ".zip":
-                output_path=output_path.with_suffix(".zip")
-                
-            output_path.parent.mkdir(parents=True,exist_ok=True)
-            model.save(str(output_path))
-            
-            metadata_path=Path(f"{output_path}.meta.json")
-            with metadata_path.open("w") as f:
-                json.dump(
-                    {"env_kwargs": env_kwargs},f, indent=2
-                )
-            print("Training Complete !!")
-            print(f"Timesteps: {model.num_timesteps}")
-            print(f"Saved: {output_path}")
+        print("Training Complete !!")
+        print(f"Timesteps: {model.num_timesteps}")
+        print(f"Saved: {output_path}")
     finally: 
         env.close()
 
