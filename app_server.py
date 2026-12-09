@@ -118,9 +118,7 @@ class LayoutModelEngine:
         self.seed = self.checkpoint.get("seed")
         self.network_kind = self.checkpoint.get("network", "conv")
 
-        self.pi_network, self.v_network = make_networks(
-            self.env_name, self.obs_dim, self.n_actions
-        )
+        self.pi_network, self.v_network = make_networks()
         self.pi_network.load_state_dict(self.checkpoint["policy_state_dict"])
         self.v_network.load_state_dict(self.checkpoint["value_state_dict"])
         self.pi_network.eval()
