@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Layout Optimizer Studio · ppo_layout.pt</title>
+<title>Layout Optimizer Studio · ppo_layout.zip</title>
 <style>
 :root {
   color-scheme: dark;
@@ -631,7 +631,7 @@ kbd {
       <div class="brand-icon">PPO</div>
       <div>
         <div class="brand-title">Layout Optimizer Studio</div>
-        <div class="brand-sub" id="modelSubtitle">Loading ppo_layout.pt…</div>
+        <div class="brand-sub" id="modelSubtitle">Loading ppo_layout.zip…</div>
       </div>
     </div>
 
@@ -693,11 +693,7 @@ kbd {
     </section>
 
     <section class="card">
-      <div class="card-head">Model Control <span class="badge">ppo_layout.pt</span></div>
-      <div class="segmented">
-        <button class="seg-btn active" id="modeGreedy" type="button">Greedy (argmax)</button>
-        <button class="seg-btn" id="modeStochastic" type="button">Stochastic</button>
-      </div>
+      <div class="card-head">Model Control <span class="badge" id="modelBadge">ppo_layout.zip</span></div>
       <button class="btn btn-optimize" id="btnOptimize" type="button">Optimize Full Episode</button>
       <div class="row-2">
         <button class="btn btn-sm" id="btnStepOnce" type="button">Single Model Step</button>
@@ -834,7 +830,6 @@ const app = {
   viewMode: 'current', // 'current' | 'initial' | 'best' | 'compare'
   tool: 'move', // 'move' | 'building' | 'car' | 'inspect'
   selectedBuilding: null, // [r, c]
-  deterministic: true,
   animateTraffic: true,
   showHeatmap: false,
   playing: false,
@@ -1043,7 +1038,7 @@ async function runStep(opts = {}) {
       max_moves: s.max_moves,
       initial_cost: app.frames[0].state.cost,
       rejected: s.rejected,
-      deterministic: app.deterministic,
+      deterministic: true,
       forced_action: opts.forcedAction ?? null,
       forced_move: opts.forcedMove ?? null,
     });
@@ -1077,7 +1072,7 @@ async function runFullOptimize() {
   showError('');
   stopPlayback();
   app.selectedBuilding = null;
-  setStatus('Optimizing with ppo_layout.pt…', 'running');
+  setStatus(`Optimizing with ${app.modelInfo?.model_path || 'ppo_layout.zip'}…`, 'running');
   $('btnOptimize').disabled = true;
 
   try {
@@ -1088,7 +1083,7 @@ async function runFullOptimize() {
       cars: s.cars.map((c) => ({ start: c.start, goal: c.goal })),
       max_moves: s.max_moves,
       initial_cost: s.cost,
-      deterministic: app.deterministic,
+      deterministic: true,
     });
     app.frames = res.frames;
     app.bestFrameIndex = res.summary.best_frame_index;
@@ -1853,18 +1848,6 @@ $('btnResetInitial').addEventListener('click', () => {
   if (app.frames.length) setSingleFrame(app.frames[0].state, app.frames[0].analysis, 'Reset to Initial');
 });
 
-$('modeGreedy').addEventListener('click', () => {
-  app.deterministic = true;
-  $('modeGreedy').classList.add('active');
-  $('modeStochastic').classList.remove('active');
-});
-
-$('modeStochastic').addEventListener('click', () => {
-  app.deterministic = false;
-  $('modeStochastic').classList.add('active');
-  $('modeGreedy').classList.remove('active');
-});
-
 $('btnOptimize').addEventListener('click', runFullOptimize);
 $('btnStepOnce').addEventListener('click', () => runStep());
 $('btnJumpBest').addEventListener('click', () => {
@@ -1908,7 +1891,7 @@ $('btnExport').addEventListener('click', () => {
   const frame = activeFrame();
   if (!frame) return;
   const blob = new Blob([JSON.stringify({
-    model: app.modelInfo?.model_path || 'ppo_layout.pt',
+    model: app.modelInfo?.model_path || 'ppo_layout.zip',
     step_index: frame.step_index,
     state: frame.state,
     analysis: frame.analysis,
@@ -1939,6 +1922,8 @@ function animationLoop() {
 async function init() {
   try {
     app.modelInfo = await apiGet('/api/model-info');
+    document.title = `Layout Optimizer Studio · ${app.modelInfo.model_path}`;
+    $('modelBadge').textContent = app.modelInfo.model_path;
     $('modelSubtitle').textContent = `${app.modelInfo.model_path} · ${app.modelInfo.network} (${app.modelInfo.obs_dim}→${app.modelInfo.n_actions})`;
     await loadPreset('crossroads');
     requestAnimationFrame(animationLoop);

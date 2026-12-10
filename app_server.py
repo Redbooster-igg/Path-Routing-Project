@@ -1,4 +1,4 @@
-"""Interactive local web application backend for layout optimization using ppo_layout.pt."""
+"""Interactive local web application backend for layout optimization using ppo_layout.zip."""
 
 from __future__ import annotations
 
@@ -14,8 +14,10 @@ from urllib.parse import urlsplit
 import numpy as np
 import torch
 
+from sb3_contrib import MaskablePPO
+
 from grid import TUNNEL_COST
-from ppo1 import current_action_mask, make_networks, masked_logits
+from ppo1 import current_action_mask
 from rl_layout import (
     DEFAULT_CONFIG,
     MAX_CARS,
@@ -105,24 +107,32 @@ def serialize_env_state(env: LayoutEnv) -> dict[str, Any]:
 
 
 class LayoutModelEngine:
-    """Wraps loaded ppo_layout.pt networks for interactive layout optimization."""
+    """Wraps loaded MaskablePPO (.zip) model for interactive layout optimization."""
 
     def __init__(self, model_path: Path):
         self.model_path = model_path
+        if self.model_path.suffix.lower() == ".pt":
+            raise ValueError("Legacy .pt checkpoints are not supported; pass a MaskablePPO .zip model.")
         self._lock = threading.Lock()
-        self.checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
-        self.env_name = self.checkpoint.get("env", "layout")
-        self.obs_dim = int(self.checkpoint["obs_dim"])
-        self.n_actions = int(self.checkpoint["n_actions"])
-        self.env_kwargs = self.checkpoint.get("env_kwargs") or dict(DEFAULT_CONFIG)
-        self.seed = self.checkpoint.get("seed")
-        self.network_kind = self.checkpoint.get("network", "conv")
+        self.model = MaskablePPO.load(str(model_path), device="cpu")
+        self.policy = self.model.policy
+        self.policy.set_training_mode(False)
+        self.policy.eval()
 
-        self.pi_network, self.v_network = make_networks()
-        self.pi_network.load_state_dict(self.checkpoint["policy_state_dict"])
-        self.v_network.load_state_dict(self.checkpoint["value_state_dict"])
-        self.pi_network.eval()
-        self.v_network.eval()
+        meta_path = Path(f"{model_path}.meta.json")
+        if meta_path.is_file():
+            with meta_path.open("r", encoding="utf-8") as f:
+                metadata = json.load(f)
+            self.env_kwargs = metadata.get("env_kwargs") or dict(DEFAULT_CONFIG)
+        else:
+            self.env_kwargs = dict(DEFAULT_CONFIG)
+
+        self.env_name = "layout"
+        self.obs_dim = int(np.prod(self.model.observation_space.shape))
+        self.n_actions = int(self.model.action_space.n)
+        self.seed = getattr(self.model, "seed", None)
+        self.num_timesteps = int(getattr(self.model, "num_timesteps", 0))
+        self.network_kind = "MaskablePPO (conv)"
 
     def model_info(self) -> dict[str, Any]:
         return {
@@ -132,11 +142,23 @@ class LayoutModelEngine:
             "obs_dim": self.obs_dim,
             "n_actions": self.n_actions,
             "train_seed": self.seed,
+            "num_timesteps": self.num_timesteps,
             "env_kwargs": self.env_kwargs,
             "max_grid_size": MAX_GRID_SIZE,
             "max_cars": MAX_CARS,
             "tunnel_cost": TUNNEL_COST,
         }
+
+    def _evaluate_policy(self, env: LayoutEnv) -> tuple[np.ndarray, torch.Tensor, float, float]:
+        obs = np.asarray(env._obs(), dtype=np.float32).reshape(-1)
+        mask = current_action_mask(env, self.n_actions)
+        with self._lock, torch.no_grad():
+            obs_t, _ = self.policy.obs_to_tensor(obs)
+            dist = self.policy.get_distribution(obs_t, action_masks=mask)
+            probs = dist.distribution.probs.squeeze(0).cpu()
+            value_est = float(self.policy.predict_values(obs_t).item())
+        stop_prob = float(probs[STOP_ACTION].item())
+        return mask, probs, value_est, stop_prob
 
     def _hydrate_env(
         self,
@@ -250,18 +272,11 @@ class LayoutModelEngine:
         }
 
     def inspect_state(self, env: LayoutEnv, top_k: int = 5) -> dict[str, Any]:
-        obs = np.asarray(env._obs(), dtype=np.float32).reshape(-1)
-        mask = current_action_mask(env, self.n_actions)
-        obs_t = torch.as_tensor(obs, dtype=torch.float32)
+        mask, probs, value_est, stop_prob = self._evaluate_policy(env)
         mask_t = torch.as_tensor(mask, dtype=torch.bool)
-
-        with self._lock, torch.no_grad():
-            logits = masked_logits(self.pi_network, obs_t, mask_t)
-            probs = torch.softmax(logits, dim=-1)
-            value_est = float(self.v_network(obs_t).item())
-            stop_prob = float(probs[STOP_ACTION].item())
-            k = min(top_k, int(mask.sum()))
-            top_probs, top_actions = torch.topk(probs, k)
+        masked_probs = torch.where(mask_t, probs, torch.tensor(-1.0, dtype=probs.dtype))
+        k = min(top_k, int(mask.sum()))
+        top_probs, top_actions = torch.topk(masked_probs, k)
 
         candidates = []
         for p, a in zip(top_probs.tolist(), top_actions.tolist()):
@@ -269,7 +284,7 @@ class LayoutModelEngine:
             decoded["prob"] = float(p)
             candidates.append(decoded)
 
-        probs_np = probs.cpu().numpy()
+        probs_np = probs.numpy()
         building_heat = []
         for r, c in sorted(env.blocked):
             base = (r * MAX_GRID_SIZE + c) * len(MOVES)
@@ -351,25 +366,19 @@ class LayoutModelEngine:
         forced_action: int | None = None,
         rng: np.random.Generator | None = None,
     ) -> dict[str, Any]:
-        obs = np.asarray(env._obs(), dtype=np.float32).reshape(-1)
-        mask = current_action_mask(env, self.n_actions)
-        obs_t = torch.as_tensor(obs, dtype=torch.float32)
-        mask_t = torch.as_tensor(mask, dtype=torch.bool)
-
-        with self._lock, torch.no_grad():
-            logits = masked_logits(self.pi_network, obs_t, mask_t)
-            probs = torch.softmax(logits, dim=-1)
-            value_before = float(self.v_network(obs_t).item())
-            stop_prob = float(probs[STOP_ACTION].item())
+        mask, probs, value_before, stop_prob = self._evaluate_policy(env)
 
         if forced_action is not None:
             action = int(forced_action)
             if not (0 <= action < self.n_actions and mask[action]):
                 raise ValueError("Selected action is invalid for the current layout state")
         elif deterministic:
-            action = int(torch.argmax(logits).item())
+            mask_t = torch.as_tensor(mask, dtype=torch.bool)
+            masked_probs = torch.where(mask_t, probs, torch.tensor(-1.0, dtype=probs.dtype))
+            action = int(torch.argmax(masked_probs).item())
         else:
-            p_np = probs.cpu().numpy().astype(np.float64)
+            p_np = probs.numpy().astype(np.float64)
+            p_np[~mask] = 0.0
             p_np = p_np / p_np.sum()
             generator = rng or np.random.default_rng()
             action = int(generator.choice(self.n_actions, p=p_np))
@@ -623,9 +632,9 @@ def create_app_server(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run the interactive Layout Optimizer web application backed by ppo_layout.pt."
+        description="Run the interactive Layout Optimizer web application backed by ppo_layout.zip."
     )
-    parser.add_argument("--model", default="ppo_layout.pt", help="Path to trained PPO checkpoint (.pt)")
+    parser.add_argument("--model", default="ppo_layout.zip", help="Path to trained MaskablePPO model (.zip)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8502, help="HTTP port (default: 8502)")
     args = parser.parse_args()
@@ -634,8 +643,12 @@ def main() -> None:
     model_path = Path(args.model)
     if not model_path.is_absolute():
         model_path = (root_dir / model_path).resolve()
+    if not model_path.is_file() and model_path.suffix == "":
+        zip_candidate = model_path.with_suffix(".zip")
+        if zip_candidate.is_file():
+            model_path = zip_candidate
     if not model_path.is_file():
-        raise FileNotFoundError(f"Model checkpoint not found: {model_path}")
+        raise FileNotFoundError(f"Model file not found: {model_path}")
 
     ui_path = root_dir / "layout_app.html"
     engine = LayoutModelEngine(model_path=model_path)
