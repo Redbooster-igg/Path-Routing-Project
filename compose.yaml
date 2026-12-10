@@ -1,0 +1,52 @@
+services:
+  app:
+    build: .
+    image: layout-optimizer
+    ports:
+      - "8502:8502"
+    volumes:
+      - .:/app
+    command: python app_server.py --model ppo_layout.zip --host 0.0.0.0 --port 8502
+
+  tensorboard:
+    build: .
+    image: layout-optimizer
+    ports:
+      - "6006:6006"
+    volumes:
+      - ./logs:/app/logs
+    command: tensorboard --logdir /app/logs --host 0.0.0.0 --port 6006
+
+  check:
+    build: .
+    image: layout-optimizer
+    profiles: ["check"]
+    volumes:
+      - .:/app
+    command: python rl_layout.py --check
+
+  train:
+    build: .
+    image: layout-optimizer
+    profiles: ["train"]
+    shm_size: "2gb"
+    volumes:
+      - .:/app
+    command: python rl_layout.py --train 131072 --n-envs 0 --device cpu --output ppo_layout.zip
+
+  finetune:
+    build: .
+    image: layout-optimizer
+    profiles: ["finetune"]
+    shm_size: "2gb"
+    volumes:
+      - .:/app
+    command: python rl_layout.py --train 131072 --resume ppo_layout.zip --output ppo_layout.zip --n-envs 0 --device cpu --ent-coef 0.05
+
+  eval:
+    build: .
+    image: layout-optimizer
+    profiles: ["eval"]
+    volumes:
+      - .:/app
+    command: python rl_layout.py --eval --model ppo_layout.zip --episodes 40 --seed 1

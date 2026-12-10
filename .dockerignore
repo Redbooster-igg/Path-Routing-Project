@@ -1,0 +1,16 @@
+.git/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+checkpoints/
+logs/
+events.out.tfevents.*
+*.pt
+*.pth
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+.directory
