@@ -1,6 +1,13 @@
-# Multi-Car Layout Optimizer (`ppo_layout.pt`)
+# Multi-Car Layout Optimizer (`ppo_layout.zip`)
 
-An interactive web application and PPO training/fine-tuning toolkit for optimizing 2D building layouts to minimize multi-car A* routing cost and tunnel crossings using `ppo_layout.pt`.
+An interactive web application and PPO training/fine-tuning toolkit for optimizing 2D building layouts to minimize multi-car A* routing cost and tunnel crossings using `ppo_layout.zip` (including locked Priority buildings).
+
+## 0. Quick Setup on a Linux VM (Ubuntu 22.04 / 24.04)
+
+```bash
+bash setup_vm.sh
+source .venv/bin/activate
+```
 
 ## 1. Launch the Web Application
 
@@ -17,47 +24,47 @@ Or run directly in one command:
 .venv/bin/python app_server.py
 ```
 
-Open **http://127.0.0.1:8502** in your browser. Optional flags:
+Open **http://127.0.0.1:8502** in your browser (or via SSH port forwarding: `ssh -L 8502:127.0.0.1:8502 -L 6006:127.0.0.1:6006 user@vm`). Optional flags:
 
 ```bash
-python app_server.py --model ppo_layout.pt --port 8502 --host 127.0.0.1
+python app_server.py --model ppo_layout.zip --port 8502 --host 127.0.0.1
 ```
 
 ## 2. Training & Fine-Tuning Commands (`ent_coef = 0.05`)
 
 All commands below assume `.venv` is activated (`source .venv/bin/activate`).
 
-### A. Best Full Curriculum Training (From Scratch -> `ppo_layout.pt`)
+### A. Best Full Curriculum Training (From Scratch -> `ppo_layout.zip`)
 
-Stage 1 trains on compact `10–16` grids (`<=4` cars) to learn tunnel-detour maneuvers rapidly, then Stage 2 fine-tunes on full `14–30` grids (`<=6` cars) with `ent_coef = 0.05`:
+`train_best.py` automatically uses all allocated VM CPU cores (`--n-envs 0`) via `SubprocVecEnv`. Stage 1 trains on compact `10–16` grids (`<=4` cars), then Stage 2 fine-tunes on full `14–30` grids (`<=6` cars) with `ent_coef = 0.05`:
 
 ```bash
 python train_best.py --stage1-steps 131072 --stage2-steps 262144 --steps-per-epoch 4096 --ent-coef 0.05 --eval-episodes 40
 ```
 
-Quick smoke-test training run (~5 minutes):
+Quick smoke-test training run:
 
 ```bash
 python train_best.py --stage1-steps 12288 --stage2-steps 12288 --ent-coef 0.05 --eval-episodes 20
 ```
 
-### B. Fine-Tune Existing `ppo_layout.pt` Further
+### B. Fine-Tune Existing `ppo_layout.zip` Further
 
-Continue training and improving your current `ppo_layout.pt` on the full `LayoutEnv` distribution:
+Continue training and improving your current `ppo_layout.zip` on the full `LayoutEnv` distribution:
 
 ```bash
 python train_best.py --finetune --stage2-steps 131072 --steps-per-epoch 4096 --ent-coef 0.05 --eval-episodes 40
 ```
 
-### C. Direct `ppo1.py` Training & CLI Evaluation
+### C. Direct `rl_layout.py` / `ppo1.py` Training & CLI Evaluation
 
-Train or resume directly with `ppo1.py` (with `--ent-coef 0.05` and optional live training dashboard):
+Train using all CPU cores (`--n-envs 0`) or a specific worker count (e.g. `--n-envs 8`):
 
 ```bash
-python ppo1.py --env layout --resume ppo_layout.pt --output ppo_layout.pt --total-timesteps 131072 --steps-per-epoch 4096 --ent-coef 0.05
+python rl_layout.py --train 131072 --n-envs 0 --device cpu --output ppo_layout.zip
 ```
 
-Evaluate `ppo_layout.pt` against random valid moves:
+Evaluate `ppo_layout.zip` against random valid moves:
 
 ```bash
 python rl_layout.py --eval --episodes 40 --seed 1

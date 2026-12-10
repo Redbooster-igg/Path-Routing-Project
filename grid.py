@@ -1,8 +1,13 @@
-import numpy as np
+import os
+import heapq
+
+import matplotlib
+if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 import networkx as nx
-import heapq
+import numpy as np
 
 SIZE=20
 BUILDING_DENSITY=0.15

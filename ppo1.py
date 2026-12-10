@@ -1,6 +1,7 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,7 @@ from stable_baselines3.common.torch_layers import FlattenExtractor
 from torch.optim.adam import Adam as Adam
 
 from stable_baselines3.common.callbacks import CheckpointCallback
+from stable_baselines3.common.vec_env import SubprocVecEnv, VecMonitor
 
 # Actor Policy
 class ConvPolicy(nn.Module):
@@ -197,13 +199,43 @@ def make_masked_env(env_kwargs=None):
         return current_action_mask(e, e.action_space.n)
     
     return ActionMasker(env, mask_function)
+
+
+class _MaskedEnvFactory:
+    def __init__(self, env_kwargs, seed):
+        self.env_kwargs = env_kwargs
+        self.seed = seed
+
+    def __call__(self):
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
+        os.environ.setdefault("MKL_NUM_THREADS", "1")
+        torch.set_num_threads(1)
+        env = make_masked_env(self.env_kwargs)
+        env.reset(seed=self.seed)
+        return env
+
+def resolve_n_envs(n_envs):
+    if n_envs is None:
+        return 1
+    n_envs = int(n_envs)
+    if n_envs <= 0:
+        return max(1, os.cpu_count() or 1)
+    return n_envs
+
+def make_training_env(env_kwargs, n_envs, seed):
+    if n_envs <= 1:
+        return make_masked_env(env_kwargs)
+    factories = [_MaskedEnvFactory(env_kwargs, seed + idx) for idx in range(n_envs)]
+    return VecMonitor(SubprocVecEnv(factories))
     
 def train(args):
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     
     env_kwargs=getattr(args, "env_kwargs", {})or{}
-    env = make_masked_env(env_kwargs)
+    n_envs = resolve_n_envs(getattr(args, "n_envs", 1))
+    device = getattr(args, "device", "auto") or "auto"
+    env = make_training_env(env_kwargs, n_envs, args.seed)
     
     try:
         steps_per_epoch = int(getattr(args, "steps_per_epoch", 8192) or 8192)
@@ -216,23 +248,27 @@ def train(args):
         if total_timesteps <= 0:
             raise ValueError("Timesteps must be +ve")
         
-        n_steps = min(steps_per_epoch, total_timesteps)
-        if n_steps<=1:
-            raise ValueError("PPO requires atleast 2 rollout steps")
+        target_rollout = min(steps_per_epoch, total_timesteps)
+        n_steps = max(2, target_rollout // n_envs)
+        rollout_size = n_steps * n_envs
         
-        batch_size = min(args.minibatch_size, n_steps)
+        batch_size = min(args.minibatch_size, rollout_size)
         if batch_size <= 1:
             raise ValueError("batch_size must be greater than 1")
 
         def lr_schedule(progress_remaining):
             return 3e-4*(0.15+0.85*progress_remaining)
         
+        print(
+            f"Training config: device={device}, n_envs={n_envs}, "
+            f"n_steps={n_steps} (rollout={rollout_size}), batch_size={batch_size}"
+        )
         resume_from = getattr(args, "resume", None)
         if resume_from:
             model = MaskablePPO.load(
                 resume_from,
                 env=env,
-                device="auto"
+                device=device
             )
             print(f"Resuming: {resume_from}")
         else:
@@ -258,10 +294,10 @@ def train(args):
                 verbose=1,
                 
                 tensorboard_log="./logs",
-                device="auto"
+                device=device
             )
         checkpoint_callback=CheckpointCallback(
-            save_freq=5000,
+            save_freq=max(1, 5000 // n_envs),
             save_path="./checkpoints/",
             name_prefix="ppo_layout"
         )
@@ -300,6 +336,8 @@ def train_layout(
     ent_coef=0.05,
     output="ppo_layout.zip",
     resume=None,
+    n_envs=1,
+    device="auto",
 ):
     args=argparse.Namespace(
         env_kwargs=config or {},
@@ -313,6 +351,8 @@ def train_layout(
         seed=seed,
         output=output,
         resume=resume,
+        n_envs=n_envs,
+        device=device,
     )
     train(args)
 
@@ -454,6 +494,8 @@ def main():
     parser.add_argument("--ent-coef", type=float, default=0.05)
     parser.add_argument("--resume", default=None)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--n-envs", type=int, default=1, help="Parallel env workers (0 = all CPU cores)")
+    parser.add_argument("--device", default="auto", help="PyTorch device (auto, cpu, cuda)")
     parser.add_argument("--output", default="ppo_layout.zip")
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--model", default="ppo_layout.zip")

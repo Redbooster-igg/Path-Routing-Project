@@ -94,6 +94,7 @@ def serialize_env_state(env: LayoutEnv) -> dict[str, Any]:
     return {
         "size": int(env.size),
         "blocked": [[int(r), int(c)] for r, c in sorted(env.blocked)],
+        "priority": [[int(r), int(c)] for r, c in sorted(env.priority)],
         "cars": cars_payload,
         "tunnel_cells": find_tunnel_cells(env.paths),
         "cost": float(env.cost),
@@ -165,6 +166,7 @@ class LayoutModelEngine:
         size: int,
         blocked_raw: list[Any],
         cars_raw: list[Any],
+        priority_raw: list[Any] | None = None,
         moves_used: int = 0,
         max_moves: int | None = None,
         initial_cost: float | None = None,
@@ -188,6 +190,15 @@ class LayoutModelEngine:
                 raise ValueError(f"Cell {pt} overlaps a car start/goal endpoint")
             blocked.add(pt)
 
+        priority: set[tuple[int, int]] = set()
+        for cell in (priority_raw or []):
+            if not (isinstance(cell, (list, tuple)) and len(cell) == 2):
+                raise ValueError("Each priority cell must be [row, col]")
+            pt = (int(cell[0]), int(cell[1]))
+            if pt not in blocked:
+                raise ValueError(f"Priority cell {pt} must belong to an existing building")
+            priority.add(pt)
+
         cost, length, tunnels, paths = calculate_scenario_cost(blocked, cars, size)
         if length is None:
             raise ValueError("Layout is unroutable: at least one car has no valid path around buildings.")
@@ -198,6 +209,7 @@ class LayoutModelEngine:
         env.cars = cars
         env.endpoints = endpoints
         env.blocked = blocked
+        env.priority = priority
         env.cost = cost
         env.length = length
         env.tunnels = tunnels
@@ -214,16 +226,20 @@ class LayoutModelEngine:
         n_cars: int = 4,
         density: float = 0.14,
         seed: int | None = None,
+        priority_fraction: float = 0.10,
     ) -> dict[str, Any]:
         size = int(size)
         n_cars = int(n_cars)
         density = float(density)
+        priority_fraction = float(priority_fraction)
         if not (10 <= size <= MAX_GRID_SIZE):
             raise ValueError(f"Grid size must be between 10 and {MAX_GRID_SIZE}")
         if not (1 <= n_cars <= MAX_CARS):
             raise ValueError(f"Car count must be between 1 and {MAX_CARS}")
         if not (0.0 <= density <= 0.25):
             raise ValueError("Building density must be between 0.0 and 0.25")
+        if not (0.0 <= priority_fraction <= 1.0):
+            raise ValueError("Priority fraction must be between 0.0 and 1.0")
 
         if seed is None:
             seed = int(np.random.default_rng().integers(0, 1_000_000))
@@ -254,6 +270,13 @@ class LayoutModelEngine:
                 break
 
         env.blocked = blocked
+        priority_count = round(len(env.blocked) * priority_fraction)
+        buildings = sorted(env.blocked)
+        if priority_count > 0 and buildings:
+            selected = rng.choice(len(buildings), size=priority_count, replace=False)
+            env.priority = {buildings[int(i)] for i in selected}
+        else:
+            env.priority = set()
         env.cost, env.length, env.tunnels, env.paths = calculate_scenario_cost(
             env.blocked, env.cars, size
         )
@@ -324,6 +347,9 @@ class LayoutModelEngine:
                     [10, 5], [10, 10], [11, 6], [11, 8], [11, 9],
                     [2, 5], [2, 10], [13, 5], [13, 10],
                 ],
+                "priority": [
+                    [4, 7], [7, 6], [10, 10],
+                ],
             },
             "downtown": {
                 "size": 20,
@@ -343,6 +369,9 @@ class LayoutModelEngine:
                     [12, 4], [12, 9], [12, 10], [12, 15],
                     [14, 6], [14, 12], [14, 13], [16, 5], [16, 14],
                 ],
+                "priority": [
+                    [5, 6], [9, 9], [14, 12],
+                ],
             },
         }
         if name not in presets:
@@ -352,6 +381,7 @@ class LayoutModelEngine:
             size=spec["size"],
             blocked_raw=spec["blocked"],
             cars_raw=spec["cars"],
+            priority_raw=spec.get("priority", []),
         )
         return {
             "preset": name,
@@ -413,6 +443,7 @@ class LayoutModelEngine:
             size=payload["size"],
             blocked_raw=payload["blocked"],
             cars_raw=payload["cars"],
+            priority_raw=payload.get("priority", []),
             moves_used=0,
             max_moves=payload.get("max_moves"),
             initial_cost=payload.get("initial_cost"),
@@ -554,6 +585,7 @@ def create_app_server(
                         n_cars=body.get("n_cars", 4),
                         density=body.get("density", 0.14),
                         seed=body.get("seed"),
+                        priority_fraction=body.get("priority_fraction", 0.10),
                     )
                     self._send_json(res)
                     return
@@ -563,6 +595,7 @@ def create_app_server(
                         size=body["size"],
                         blocked_raw=body.get("blocked", []),
                         cars_raw=body["cars"],
+                        priority_raw=body.get("priority", []),
                         moves_used=body.get("moves_used", 0),
                         max_moves=body.get("max_moves"),
                         initial_cost=body.get("initial_cost"),
@@ -585,6 +618,7 @@ def create_app_server(
                         size=body["size"],
                         blocked_raw=body.get("blocked", []),
                         cars_raw=body["cars"],
+                        priority_raw=body.get("priority", []),
                         moves_used=body.get("moves_used", 0),
                         max_moves=body.get("max_moves"),
                         initial_cost=body.get("initial_cost"),
@@ -597,6 +631,8 @@ def create_app_server(
                         to = forced_move.get("to")
                         if not (isinstance(fr, list) and len(fr) == 2 and isinstance(to, list) and len(to) == 2):
                             raise ValueError("forced_move must contain from and to [r, c]")
+                        if (int(fr[0]), int(fr[1])) in env.priority:
+                            raise ValueError("Priority buildings are locked and cannot be moved")
                         delta = (int(to[0]) - int(fr[0]), int(to[1]) - int(fr[1]))
                         if delta not in MOVES:
                             raise ValueError("Manual move must be 1 cell up/down/left/right")

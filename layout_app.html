@@ -259,6 +259,7 @@ input[type="number"], select {
   gap: 2px;
 }
 
+.segmented.cols-5 { grid-template-columns: repeat(5, 1fr); }
 .segmented.cols-4 { grid-template-columns: repeat(4, 1fr); }
 .segmented.cols-3 { grid-template-columns: repeat(3, 1fr); }
 
@@ -654,6 +655,10 @@ kbd {
         <div class="field-row"><span>Building Density</span><span class="val" id="valDensity">14%</span></div>
         <input id="inputDensity" type="range" min="0" max="25" step="1" value="14">
       </div>
+      <div class="field">
+        <div class="field-row"><span>Priority Blocks (Locked)</span><span class="val" id="valPriority">10%</span></div>
+        <input id="inputPriority" type="range" min="0" max="50" step="1" value="10">
+      </div>
       <div class="row-flex">
         <input id="inputSeed" type="number" value="7" min="0" max="999999" aria-label="Scenario seed">
         <button class="btn btn-sm" id="btnRandomSeed" type="button">Random</button>
@@ -663,13 +668,21 @@ kbd {
 
     <section class="card">
       <div class="card-head">Interactive Board Tools</div>
-      <div class="segmented cols-4">
+      <div class="segmented cols-5">
         <button class="seg-btn active" data-tool="move" type="button" title="Click a building then click adjacent cell or use WASD">Move</button>
         <button class="seg-btn" data-tool="building" type="button" title="Click or drag to add/remove buildings">Paint</button>
+        <button class="seg-btn" data-tool="priority" type="button" title="Click or drag buildings to lock/unlock as Priority (immovable)">Priority</button>
         <button class="seg-btn" data-tool="car" type="button" title="Reposition car start/goal pins">Cars</button>
         <button class="seg-btn" data-tool="inspect" type="button" title="Hover cells to inspect">Inspect</button>
       </div>
       <div class="hint-line" id="toolHint">Click a building to select it, then click an adjacent empty cell (or press WASD/Arrows) to shift it manually.</div>
+
+      <div id="priorityControls" style="display:none;flex-direction:column;gap:6px">
+        <div class="row-2">
+          <button class="btn btn-sm" id="btnRandomPriority" type="button">Sample Priority %</button>
+          <button class="btn btn-sm" id="btnClearPriority" type="button">Unlock All</button>
+        </div>
+      </div>
 
       <div id="carControls" style="display:none;flex-direction:column;gap:6px">
         <div class="row-2">
@@ -828,7 +841,7 @@ const app = {
   cursor: 0,
   bestFrameIndex: 0,
   viewMode: 'current', // 'current' | 'initial' | 'best' | 'compare'
-  tool: 'move', // 'move' | 'building' | 'car' | 'inspect'
+  tool: 'move', // 'move' | 'building' | 'priority' | 'car' | 'inspect'
   selectedBuilding: null, // [r, c]
   animateTraffic: true,
   showHeatmap: false,
@@ -838,6 +851,8 @@ const app = {
   previewAction: null,
   isPainting: false,
   paintAdd: true,
+  priorityAdd: true,
+  priorityCreateMode: false,
   lastPaintKey: null,
   animPhase: 0,
 };
@@ -971,10 +986,11 @@ async function generateScenario() {
   const size = Number($('inputSize').value);
   const n_cars = Number($('inputCars').value);
   const density = Number($('inputDensity').value) / 100;
+  const priority_fraction = Number($('inputPriority').value) / 100;
   const seed = Number($('inputSeed').value);
   setStatus('Generating…', 'running');
   try {
-    const res = await apiPost('/api/generate', { size, n_cars, density, seed });
+    const res = await apiPost('/api/generate', { size, n_cars, density, seed, priority_fraction });
     $('seedBadge').textContent = `seed ${res.seed}`;
     setSingleFrame(res.state, res.analysis, 'Scenario Ready');
   } catch (err) {
@@ -999,12 +1015,16 @@ async function loadPreset(name) {
   }
 }
 
-async function applyCustomEdit(size, blocked, cars) {
+async function applyCustomEdit(size, blocked, cars, priority = null) {
   showError('');
+  const blockedSet = new Set(blocked.map(([r, c]) => `${r},${c}`));
+  const sourcePriority = priority !== null ? priority : (activeFrame()?.state?.priority || []);
+  const filteredPriority = sourcePriority.filter(([r, c]) => blockedSet.has(`${r},${c}`));
   try {
     const res = await apiPost('/api/custom-state', {
       size,
       blocked,
+      priority: filteredPriority,
       cars: cars.map((c) => ({ start: c.start, goal: c.goal })),
       moves_used: 0,
     });
@@ -1033,6 +1053,7 @@ async function runStep(opts = {}) {
     const res = await apiPost('/api/step', {
       size: s.size,
       blocked: s.blocked,
+      priority: s.priority || [],
       cars: s.cars.map((c) => ({ start: c.start, goal: c.goal })),
       moves_used: s.moves_used,
       max_moves: s.max_moves,
@@ -1080,6 +1101,7 @@ async function runFullOptimize() {
     const res = await apiPost('/api/optimize', {
       size: s.size,
       blocked: s.blocked,
+      priority: s.priority || [],
       cars: s.cars.map((c) => ({ start: c.start, goal: c.goal })),
       max_moves: s.max_moves,
       initial_cost: s.cost,
@@ -1169,8 +1191,11 @@ function renderStageChrome() {
   const frame = app.viewMode === 'compare' ? app.frames[app.cursor] : activeFrame();
   if (!frame) return;
   const s = frame.state;
+  const priorityCount = (s.priority || []).length;
+  const movableCount = Math.max(0, s.blocked.length - priorityCount);
   $('boardLegend').innerHTML = `
-    <span class="legend-item"><span class="swatch" style="background:#38404d;border:1px solid #6b7280"></span>Building (${s.blocked.length})</span>
+    <span class="legend-item"><span class="swatch" style="background:#38404d;border:1px solid #6b7280"></span>Building (${movableCount})</span>
+    <span class="legend-item"><span class="swatch" style="background:#3b2b14;border:1.5px solid #f59e0b"></span>Priority (${priorityCount})</span>
     <span class="legend-item"><span class="swatch" style="background:rgba(251,113,133,0.28);border:1px solid #fb7185"></span>Tunnel (${s.tunnels})</span>
     ${s.cars.map((_, idx) => `<span class="legend-item"><span class="swatch" style="background:${CAR_COLORS[idx % CAR_COLORS.length]}"></span>Car ${idx + 1}</span>`).join('')}
   `;
@@ -1260,12 +1285,14 @@ function drawBoardCanvas(canvas, frame, interactiveOverlay = true) {
   }
 
   // Buildings
+  const prioritySet = new Set((s.priority || []).map(([r, c]) => `${r},${c}`));
   const lastMove = frame.last_action && frame.last_action.type === 'move' ? frame.last_action : null;
   s.blocked.forEach(([r, c]) => {
     const x = pad + c * cell;
     const y = pad + r * cell;
     const inset = Math.max(1.5, cell * 0.09);
     const bw = cell - inset * 2;
+    const isPri = prioritySet.has(`${r},${c}`);
     const isMoved = lastMove && lastMove.valid && lastMove.to[0] === r && lastMove.to[1] === c;
     const isSel = interactiveOverlay && app.selectedBuilding && app.selectedBuilding[0] === r && app.selectedBuilding[1] === c;
 
@@ -1273,13 +1300,13 @@ function drawBoardCanvas(canvas, frame, interactiveOverlay = true) {
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.fillRect(x + inset + 1.5, y + inset + 2, bw, bw);
 
-    let fill = '#2b313b';
-    let stroke = '#4b5563';
+    let fill = isPri ? '#3b2b14' : '#2b313b';
+    let stroke = isPri ? '#f59e0b' : '#4b5563';
     if (app.showHeatmap) {
       const h = heatMap.get(`${r},${c}`) || 0;
       const ratio = Math.min(1, h / maxHeat);
-      fill = `rgba(251, 191, 36, ${0.18 + ratio * 0.65})`;
-      stroke = ratio > 0.6 ? '#fbbf24' : '#78622b';
+      fill = isPri ? 'rgba(120, 72, 16, 0.45)' : `rgba(251, 191, 36, ${0.18 + ratio * 0.65})`;
+      stroke = isPri ? '#f59e0b' : (ratio > 0.6 ? '#fbbf24' : '#78622b');
     } else if (isSel) {
       fill = '#1e4258';
       stroke = '#38bdf8';
@@ -1290,14 +1317,37 @@ function drawBoardCanvas(canvas, frame, interactiveOverlay = true) {
 
     ctx.fillStyle = fill;
     ctx.strokeStyle = stroke;
-    ctx.lineWidth = isSel || isMoved ? 2 : 1;
+    ctx.lineWidth = isSel || isMoved || isPri ? 1.8 : 1;
     ctx.fillRect(x + inset, y + inset, bw, bw);
     ctx.strokeRect(x + inset, y + inset, bw, bw);
 
     // Subtle rooftop bevel
     if (bw > 8 && !app.showHeatmap) {
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      ctx.fillStyle = isPri ? 'rgba(245, 158, 11, 0.14)' : 'rgba(255,255,255,0.05)';
       ctx.fillRect(x + inset + 2, y + inset + 2, bw - 4, Math.max(2, bw * 0.28));
+    }
+
+    // Priority lock badge
+    if (isPri) {
+      if (bw >= 13) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = `700 ${Math.max(8, Math.round(bw * 0.54))}px ui-monospace, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('P', x + cell / 2, y + cell / 2 + 0.5);
+      } else if (bw >= 5) {
+        const cx = x + cell / 2;
+        const cy = y + cell / 2;
+        const d = Math.max(2, bw * 0.22);
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - d);
+        ctx.lineTo(cx + d, cy);
+        ctx.lineTo(cx, cy + d);
+        ctx.lineTo(cx - d, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
   });
 
@@ -1620,6 +1670,7 @@ function handleBoardClick(cell) {
 
   if (app.tool === 'move') {
     const isBld = s.blocked.some(([br, bc]) => br === r && bc === c);
+    const isPri = (s.priority || []).some(([pr, pc]) => pr === r && pc === c);
     if (app.selectedBuilding) {
       const [sr, sc] = app.selectedBuilding;
       if (sr === r && sc === c) {
@@ -1631,6 +1682,12 @@ function handleBoardClick(cell) {
         return;
       }
     }
+    if (isBld && isPri) {
+      app.selectedBuilding = null;
+      showError('Priority buildings are locked and cannot be moved.');
+      return;
+    }
+    showError('');
     app.selectedBuilding = isBld ? [r, c] : null;
   } else if (app.tool === 'car') {
     const carIdx = Number($('carSelect').value);
@@ -1662,6 +1719,37 @@ function paintBuildingAt(cell, add) {
   applyCustomEdit(s.size, nextBlocked, s.cars);
 }
 
+function paintPriorityAt(cell, addPriority, createIfEmpty) {
+  const frame = activeFrame();
+  if (!frame) return;
+  const [r, c] = cell;
+  const s = frame.state;
+  const isEndpoint = s.cars.some(
+    (car) => (car.start[0] === r && car.start[1] === c) || (car.goal[0] === r && car.goal[1] === c)
+  );
+  if (isEndpoint) {
+    showError('Cannot place a priority building on a car start or goal pin.');
+    return;
+  }
+  const isBld = s.blocked.some(([br, bc]) => br === r && bc === c);
+  const currentPriority = s.priority || [];
+  const isPri = currentPriority.some(([pr, pc]) => pr === r && pc === c);
+
+  if (!isBld) {
+    if (!createIfEmpty || !addPriority) return;
+    const nextBlocked = [...s.blocked, [r, c]];
+    const nextPriority = [...currentPriority, [r, c]];
+    applyCustomEdit(s.size, nextBlocked, s.cars, nextPriority);
+    return;
+  }
+
+  if (isPri === addPriority) return;
+  const nextPriority = addPriority
+    ? [...currentPriority, [r, c]]
+    : currentPriority.filter(([pr, pc]) => !(pr === r && pc === c));
+  applyCustomEdit(s.size, s.blocked, s.cars, nextPriority);
+}
+
 const gridCanvas = $('gridCanvas');
 gridCanvas.addEventListener('mousemove', (ev) => {
   const cell = cellFromPointer(gridCanvas, ev);
@@ -1671,9 +1759,10 @@ gridCanvas.addEventListener('mousemove', (ev) => {
     const [r, c] = cell;
     const s = frame.state;
     const isBld = s.blocked.some(([br, bc]) => br === r && bc === c);
+    const isPri = (s.priority || []).some(([pr, pc]) => pr === r && pc === c);
     const isTun = (s.tunnel_cells || []).some(([tr, tc]) => tr === r && tc === c);
     const tags = [];
-    if (isBld) tags.push('Building');
+    if (isBld) tags.push(isPri ? 'Priority (Locked)' : 'Building');
     if (isTun) tags.push('Tunnel');
     s.cars.forEach((car, idx) => {
       if (car.start[0] === r && car.start[1] === c) tags.push(`Car ${idx + 1} Start`);
@@ -1690,6 +1779,12 @@ gridCanvas.addEventListener('mousemove', (ev) => {
       if (key !== app.lastPaintKey) {
         app.lastPaintKey = key;
         paintBuildingAt(cell, app.paintAdd);
+      }
+    } else if (app.isPainting && app.tool === 'priority') {
+      const key = `${r},${c}`;
+      if (key !== app.lastPaintKey) {
+        app.lastPaintKey = key;
+        paintPriorityAt(cell, app.priorityAdd, app.priorityCreateMode);
       }
     }
   } else {
@@ -1713,6 +1808,16 @@ gridCanvas.addEventListener('mousedown', (ev) => {
     app.paintAdd = !exists;
     app.lastPaintKey = `${cell[0]},${cell[1]}`;
     paintBuildingAt(cell, app.paintAdd);
+  } else if (app.tool === 'priority') {
+    const frame = activeFrame();
+    if (!frame) return;
+    const isBld = frame.state.blocked.some(([br, bc]) => br === cell[0] && bc === cell[1]);
+    const isPri = (frame.state.priority || []).some(([pr, pc]) => pr === cell[0] && pc === cell[1]);
+    app.isPainting = true;
+    app.priorityCreateMode = !isBld;
+    app.priorityAdd = isBld ? !isPri : true;
+    app.lastPaintKey = `${cell[0]},${cell[1]}`;
+    paintPriorityAt(cell, app.priorityAdd, app.priorityCreateMode);
   } else {
     handleBoardClick(cell);
   }
@@ -1773,6 +1878,7 @@ window.addEventListener('keydown', (ev) => {
 $('inputSize').addEventListener('input', (e) => { $('valSize').textContent = `${e.target.value}×${e.target.value}`; });
 $('inputCars').addEventListener('input', (e) => { $('valCars').textContent = e.target.value; });
 $('inputDensity').addEventListener('input', (e) => { $('valDensity').textContent = `${e.target.value}%`; });
+$('inputPriority').addEventListener('input', (e) => { $('valPriority').textContent = `${e.target.value}%`; });
 $('btnRandomSeed').addEventListener('click', () => {
   $('inputSeed').value = String(Math.floor(Math.random() * 100000));
   generateScenario();
@@ -1785,6 +1891,7 @@ document.querySelectorAll('[data-preset]').forEach((b) => {
 const TOOL_HINTS = {
   move: 'Click a building to select it, then click an adjacent empty cell (or press WASD/Arrows) to shift it manually.',
   building: 'Click or drag across grid cells to paint or erase buildings.',
+  priority: 'Click or drag buildings to lock/unlock as Priority (immovable by the RL model), or click empty cells to place locked blocks.',
   car: 'Choose a car & pin (Start/Goal), then click any grid cell to move it, or add/remove cars.',
   inspect: 'Hover any grid cell to inspect coordinates, tunnels, and neural policy attention.',
 };
@@ -1795,6 +1902,7 @@ document.querySelectorAll('[data-tool]').forEach((btn) => {
     app.selectedBuilding = null;
     document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('active', b === btn));
     $('carControls').style.display = app.tool === 'car' ? 'flex' : 'none';
+    $('priorityControls').style.display = app.tool === 'priority' ? 'flex' : 'none';
     $('toolHint').textContent = TOOL_HINTS[app.tool];
   });
 });
@@ -1841,7 +1949,25 @@ $('btnRemoveCar').addEventListener('click', () => {
 
 $('btnClearBuildings').addEventListener('click', () => {
   const f = activeFrame();
-  if (f) applyCustomEdit(f.state.size, [], f.state.cars);
+  if (f) applyCustomEdit(f.state.size, [], f.state.cars, []);
+});
+
+$('btnClearPriority').addEventListener('click', () => {
+  const f = activeFrame();
+  if (f) applyCustomEdit(f.state.size, f.state.blocked, f.state.cars, []);
+});
+
+$('btnRandomPriority').addEventListener('click', () => {
+  const f = activeFrame();
+  if (!f || !f.state.blocked.length) return;
+  const frac = Number($('inputPriority').value) / 100;
+  const count = Math.min(f.state.blocked.length, Math.round(f.state.blocked.length * frac));
+  const pool = [...f.state.blocked];
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  applyCustomEdit(f.state.size, f.state.blocked, f.state.cars, pool.slice(0, count));
 });
 
 $('btnResetInitial').addEventListener('click', () => {

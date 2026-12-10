@@ -357,6 +357,8 @@ def train(
     ent_coef=0.05,
     output="ppo_layout.zip",
     resume=None,
+    n_envs=1,
+    device="auto",
 ):
     from ppo1 import train_layout
     env_config = {
@@ -375,6 +377,8 @@ def train(
         ent_coef=ent_coef,
         output=output,
         resume=resume,
+        n_envs=n_envs,
+        device=device,
     )
 
 def evaluate(episodes=10, seed=1, model="ppo_layout.zip"):
@@ -399,6 +403,8 @@ def main():
     
     parser.add_argument("--episodes", type=int, default=10)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--n-envs", type=int, default=1, help="Parallel env workers (0 = all CPU cores)")
+    parser.add_argument("--device", default="auto", help="PyTorch device (auto, cpu, cuda)")
         
     parser.add_argument("--min-size", type=int)
     parser.add_argument("--max-size", type=int)
@@ -433,6 +439,8 @@ def main():
             ent_coef=args.ent_coef,
             output=args.output,
             resume=args.resume,
+            n_envs=args.n_envs,
+            device=args.device,
         )
     elif args.eval:
         if args.episodes<=0:
