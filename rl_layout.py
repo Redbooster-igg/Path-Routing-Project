@@ -1,5 +1,4 @@
 import argparse
-
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
@@ -7,11 +6,12 @@ from gymnasium import spaces
 from grid import BUILDING, TUNNEL_COST, astar, reserve_path
 
 MAX_GRID_SIZE=30
+CHANNELS=8  # buildings, active area, time, size, paths, tunnels, endpoints, PRIORITY
+
 MAX_CARS=6
-STOP_ACTION=MAX_GRID_SIZE * MAX_GRID_SIZE * 4
-CHANNELS=7  # buildings, active area, time, size, paths, tunnels, endpoints
 CAR_FEATURES=5
-OBSERVATION_SIZE=CHANNELS*MAX_GRID_SIZE*MAX_GRID_SIZE+CAR_FEATURES*MAX_CARS
+OBSERVATION_SIZE= CHANNELS*MAX_GRID_SIZE**2+CAR_FEATURES*MAX_CARS
+STOP_ACTION=MAX_GRID_SIZE * MAX_GRID_SIZE * 4
 
 MAX_MOVES_PER_CELL=6
 ACTION_MASK_RADIUS=3
@@ -42,19 +42,23 @@ def calculate_scenario_cost(blocked, cars, size):
     paths=[]
     length=0
     tunnels=0
+    
     for start, goal in cars:
         result=astar(maze, road_map, start, goal)
-        if result is None:
+        if result is None: #unroutable
             return PENALTY, None, None, []
+        
         path, _=result
-        tunnels += len(reserve_path(path, road_map))
-        length += len(path)-1
+        tunnels+=len(reserve_path(path, road_map))
+        length+=len(path)-1
         paths.append(path)
-    return length + TUNNEL_COST * tunnels, length, tunnels, paths
-
+    return length+TUNNEL_COST*tunnels, length, tunnels, paths
 
 class LayoutEnv(gym.Env):
-    metadata={"render_modes": []}
+    metadata={
+        "render_modes": [],
+        "render_fps":60,
+    }
     def __init__(
         self,
         min_size=DEFAULT_CONFIG["min_size"],
@@ -62,104 +66,116 @@ class LayoutEnv(gym.Env):
         max_cars=DEFAULT_CONFIG["max_cars"],
         min_density=DEFAULT_CONFIG["min_density"],
         max_density=DEFAULT_CONFIG["max_density"],
+        priority_fraction=0.10,
     ):
         super().__init__()
-        if not 10 <= min_size <= max_size <= MAX_GRID_SIZE:
-            raise ValueError(f"Grid sizes must be between 10 and {MAX_GRID_SIZE}")
-        if not 1 <= max_cars <= MAX_CARS:
-            raise ValueError(f"max_cars must be between 1 and {MAX_CARS}")
-        if not 0.0 <= min_density <= max_density <= 0.25:
-            raise ValueError("Building densities must satisfy 0 <= min <= max <= 0.25")
-
         self.min_size=min_size
         self.max_size=max_size
         self.max_cars=max_cars
         self.min_density=min_density
         self.max_density=max_density
+        self.priority_fraction=priority_fraction
+        self.priority = set()
+        
         self.observation_space=spaces.Box(
             0.0, 1.0, shape=(OBSERVATION_SIZE,), dtype=np.float32
-        )
-        self.action_space=spaces.Discrete(STOP_ACTION + 1)
+        ) 
+        # if 30x30 
+        # 0-3599    3600 means STOP
+        self.action_space=spaces.Discrete(STOP_ACTION+1)
 
     def _sample_cars(self, size, requested_count):
         perimeter=[]
         for r in range(size):
             for c in range(size):
-                if r in (0, size - 1) or c in (0, size - 1):
+                if r in (0, size-1) or c in (0, size-1):
                     perimeter.append((r,c))
-        # Small boards cannot support as many independent routes reliably.
-        count=min(requested_count, max(1, size // 5))
+        
+        count=requested_count
         while count:
             for _ in range(200):
-                selected=self.np_random.choice(len(perimeter), 2 * count, replace=False)
+                selected=self.np_random.choice(
+                    len(perimeter), 
+                    2*count, 
+                    replace=False
+                )
+                
                 points=[perimeter[int(i)] for i in selected]
                 cars=tuple((points[i], points[i + 1]) for i in range(0, len(points), 2))
+                
                 _, length, _, _=calculate_scenario_cost(set(), cars, size)
                 if length is not None:
                     return cars
             count -= 1
-        raise RuntimeError("Could not sample a routable set of start/goal pairs")
+        raise RuntimeError("Couldn't sample a routable set of start/goal pairs")
 
     def _obs(self):
+        # 7,30,30   ===>   ____
         board=np.zeros((CHANNELS, MAX_GRID_SIZE, MAX_GRID_SIZE), dtype=np.float32)
-        board[1, :self.size, :self.size]=1.0
-        board[2, :self.size, :self.size]=(self.max_moves - self.moves_used) / self.max_moves
-        board[3, :self.size, :self.size]=self.size / MAX_GRID_SIZE
-
+        board[1, :self.size, :self.size]=1.0                                             # Valid grid area top-left becomes 1.0
+        board[2, :self.size, :self.size]=(self.max_moves-self.moves_used)/self.max_moves # Moves left
+        board[3, :self.size, :self.size]=self.size / MAX_GRID_SIZE #size
         for r,c in self.blocked:
-            board[0, r,c]=1.0
+            board[0,r,c]=1.0
+        for r,c in self.priority:
+            board[7,r,c]=1.0
 
         path_counts={}
         for path in self.paths:
             for cell in set(path):
                 board[4, cell[0], cell[1]]=1.0
-                path_counts[cell]=path_counts.get(cell, 0) + 1
-        for (r,c), count in path_counts.items():
-            if count > 1:
+                path_counts[cell]=path_counts.get(cell, 0)+1
+                
+        for (r,c),count in path_counts.items():
+            if count>1:
                 board[5, r,c]=1.0
+        
         for r, c in self.endpoints:
             board[6, r, c]=1.0
 
+        # 0-buildings 1-valid grid 2-moves 3-size 4-path 5-overlap 6-endpoints        
         car_features=np.zeros((MAX_CARS, CAR_FEATURES), dtype=np.float32)
-        coordinate_scale=MAX_GRID_SIZE - 1
+        coordinate_scale=MAX_GRID_SIZE-1
         for car_index, (start, goal) in enumerate(self.cars):
             car_features[car_index]=(
                 1.0,
-                start[0] / coordinate_scale,
-                start[1] / coordinate_scale,
-                goal[0] / coordinate_scale,
-                goal[1] / coordinate_scale,
+                start[0]/coordinate_scale,
+                start[1]/coordinate_scale,
+                goal[0]/coordinate_scale,
+                goal[1]/coordinate_scale,
             )
-        return np.concatenate((board.flatten(), car_features.flatten()))
-
+        return np.concatenate((
+            board.flatten(), 
+            car_features.flatten()
+        ))
+#
     def _layout_potential(self):
-        """Dense potential encouraging clearance around tunnels and active paths."""
         if self.tunnels is None or not self.paths:
             return 0.0
         path_counts = {}
         for path in self.paths:
             for cell in set(path):
-                path_counts[cell] = path_counts.get(cell, 0) + 1
+                path_counts[cell]=path_counts.get(cell, 0)+1
 
-        tunnel_zone = set()
-        path_zone = set()
-        for (r, c), cnt in path_counts.items():
+        tunnel_zone=set() # Cells close to overlapping routes
+        path_zone=set() # Cells close to active routes
+        for (r,c), cnt in path_counts.items():
             for dr in (-1, 0, 1):
                 for dc in (-1, 0, 1):
-                    path_zone.add((r + dr, c + dc))
-            if cnt > 1:
+                    path_zone.add((r+dr, c+dc))
+            if cnt>1:
                 for dr in range(-2, 3):
                     for dc in range(-2, 3):
-                        tunnel_zone.add((r + dr, c + dc))
+                        tunnel_zone.add((r+dr, c+dc))
 
         pressure = 0.0
         for cell in self.blocked:
             if cell in tunnel_zone:
-                pressure += 1.0
+                pressure+=1.0
             elif cell in path_zone:
-                pressure += 0.35
-        return -0.05 * pressure
-
+                pressure+=0.35
+        return -0.05*pressure
+#
     def action_masks(self):
         mask=np.zeros(self.action_space.n, dtype=bool)
         route_cells=set()
@@ -171,16 +187,18 @@ class LayoutEnv(gym.Env):
         for pr, pc in route_cells:
             for dr in range(-ACTION_MASK_RADIUS, ACTION_MASK_RADIUS+1):
                 remaining = ACTION_MASK_RADIUS-abs(dr)
-                for dc in range(-remaining, remaining+1):
+                for dc in range(-remaining, remaining+1): #manhattan distance of 1
                     nr = pr+dr
                     nc = pc+dc
                     
                     if 0<=nr<self.size and 0<=nc<self.size:
                         nearby_cells.add((nr,nc))
         
-        candidate_buildings=self.blocked.intersection(nearby_cells)
+        movable_buildings = self.blocked-self.priority
+        
+        candidate_buildings = movable_buildings.intersection(nearby_cells)
         if not candidate_buildings:
-            candidate_buildings=self.blocked.copy()
+            candidate_buildings=candidate_buildings.copy()
             
         def add_legal_actions(buildings):
             for r,c in buildings:
@@ -191,28 +209,30 @@ class LayoutEnv(gym.Env):
                         action=(r*MAX_GRID_SIZE+c)*4+directions
                         mask[action]=True
                         
-                for action in self._rejected:
-                    mask[action]=False
+            for action in self._rejected:
+                mask[action]=False
                     
         add_legal_actions(candidate_buildings)
-        
-    
+        if not mask.any():
+            add_legal_actions(movable_buildings)
+            
         if self.tunnels==0 or not mask.any():
             mask[STOP_ACTION]=True                    
-                    
         return mask
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
-        self.size=int(self.np_random.integers(self.min_size, self.max_size + 1))
+        self.size=int(self.np_random.integers(self.min_size, self.max_size+1))
+        
         requested_cars=int(self.np_random.integers(1, self.max_cars + 1))
         self.cars=self._sample_cars(self.size, requested_cars)
         self.endpoints={point for pair in self.cars for point in pair}
-        self.max_moves=max(40, self.size * MAX_MOVES_PER_CELL)
+        self.max_moves=max(40, self.size*MAX_MOVES_PER_CELL)
 
         cells=[(r,c) for r in range(self.size) for c in range(self.size)
                  if (r,c) not in self.endpoints]
         density=float(self.np_random.uniform(self.min_density, self.max_density))
+        
         building_count=min(round(self.size * self.size * density), len(cells))
 
         self.blocked=set()
@@ -229,20 +249,34 @@ class LayoutEnv(gym.Env):
         self.cost, self.length, self.tunnels, self.paths=calculate_scenario_cost(
             self.blocked, self.cars, self.size
         )
+        
+        priority_count=round(len(self.blocked)*self.priority_fraction) 
+        buildings = sorted(self.blocked)
+        if priority_count > 0:
+            selected = self.np_random.choice(
+                len(self.blocked),
+                size=priority_count,
+                replace=False
+            )
+            self.priority={buildings[int(i)] for i in selected}
+        else:
+            self.priority=set()
+        
         self.moves_used=0
         self._rejected=set()
         self.initial_cost=self.cost
         return self._obs(), {
             "size": self.size,
+            "n_priority": len(self.priority),
             "n_cars": len(self.cars),
-            "density": len(self.blocked) / (self.size * self.size),
+            "density": len(self.blocked)/(self.size*self.size),
             "cost": self.cost,
         }
 
     def step(self, action):
         action=int(action)
-        if action == STOP_ACTION:
-            return self._obs(), 0.0, True, False, {
+        if action==STOP_ACTION:
+            return self._obs(), 0.0, True, False,{ #terminated=True Truncated=False
                 "cost": self.cost,
                 "tunnels": self.tunnels,
                 "valid": True,
@@ -250,14 +284,16 @@ class LayoutEnv(gym.Env):
                 "size": self.size,
                 "n_cars": len(self.cars),
             }
-        self.moves_used += 1
+        
+        self.moves_used+=1
         cell_index, direction=divmod(action, 4)
         r,c=divmod(cell_index, MAX_GRID_SIZE)
+        
         dr, dc=MOVES[direction]
-        nxt=(r + dr,c + dc)
-
+        nxt=(r+dr, c+dc)
         valid=(
             (r,c) in self.blocked
+            and (r, c) not in self.priority
             and 0 <= nxt[0] < self.size
             and 0 <= nxt[1] < self.size
             and nxt not in self.blocked
@@ -269,6 +305,7 @@ class LayoutEnv(gym.Env):
             old_potential=self._layout_potential()
             self.blocked.remove((r,c))
             self.blocked.add(nxt)
+            
             new_result=calculate_scenario_cost(self.blocked, self.cars, self.size)
             if new_result[1] is None:
                 self.blocked.remove(nxt)
@@ -308,7 +345,7 @@ def check():
         _, _, terminated, truncated, _=env.step(int(valid_actions[0]))
         assert isinstance(terminated, (bool, np.bool_))
         assert isinstance(truncated, (bool, np.bool_))
-    print("dynamic environment check passed")
+    print("Dynamic environment check passed")
 
 def train(
     total_timesteps=100_000,

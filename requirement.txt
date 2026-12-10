@@ -3,3 +3,5 @@ matplotlib
 networkx
 gymnasium
 torch
+sb3-contrib 
+tensorboard
