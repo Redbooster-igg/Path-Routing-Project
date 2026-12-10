@@ -110,12 +110,18 @@ def serialize_env_state(env: LayoutEnv) -> dict[str, Any]:
 class LayoutModelEngine:
     """Wraps loaded MaskablePPO (.zip) model for interactive layout optimization."""
 
-    def __init__(self, model_path: Path):
+    def __init__(self, model_path: Path, device: str = "cpu"):
         self.model_path = model_path
         if self.model_path.suffix.lower() == ".pt":
             raise ValueError("Legacy .pt checkpoints are not supported; pass a MaskablePPO .zip model.")
         self._lock = threading.Lock()
-        self.model = MaskablePPO.load(str(model_path), device="cpu")
+        try:
+            self.model = MaskablePPO.load(str(model_path), device=device)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to load MaskablePPO model from {model_path} "
+                f"using device={device}: {exc}"
+            ) from exc
         self.policy = self.model.policy
         self.policy.set_training_mode(False)
         self.policy.eval()
@@ -673,6 +679,12 @@ def main() -> None:
     parser.add_argument("--model", default="ppo_layout.zip", help="Path to trained MaskablePPO model (.zip)")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8502, help="HTTP port (default: 8502)")
+    parser.add_argument(
+        "--device",
+        choices=("cpu", "auto", "cuda"),
+        default="cpu",
+        help="Inference device (default: cpu; auto uses CUDA when PyTorch detects it)",
+    )
     args = parser.parse_args()
 
     root_dir = Path(__file__).resolve().parent
@@ -687,7 +699,7 @@ def main() -> None:
         raise FileNotFoundError(f"Model file not found: {model_path}")
 
     ui_path = root_dir / "layout_app.html"
-    engine = LayoutModelEngine(model_path=model_path)
+    engine = LayoutModelEngine(model_path=model_path, device=args.device)
     server = create_app_server(args.host, args.port, engine, ui_path)
     actual_port = server.server_address[1]
     print(f"Layout Optimizer App running at http://{args.host}:{actual_port}", flush=True)

@@ -1,8 +1,8 @@
-numpy
-matplotlib
-networkx
-gymnasium
-torch
-stable-baselines3
-sb3-contrib
-tensorboard
+# Versions confirmed in this project's current environment.
+# PyTorch is installed separately from the selected official wheel index in Dockerfile.
+numpy==2.5.5
+matplotlib==3.11.2
+networkx==3.7\n+gymnasium==1.4.0
+stable-baselines3==2.9.2
+sb3-contrib==2.9.2
+tensorboard==2.22.0
