@@ -1,8 +1,8 @@
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 # PyTorch publishes CUDA-enabled Linux wheels. CPU-only wheels can be selected
 # at build time with --build-arg TORCH_WHEEL_INDEX=cpu.
-ARG PYTORCH_VERSION=2.14.1
+ARG PYTORCH_VERSION=2.15.0
 ARG TORCH_WHEEL_INDEX=cu130
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -23,7 +23,7 @@ RUN python -m pip install --upgrade pip && \
 # The server and training services run without root. Named Docker volumes
 # mounted over these directories inherit their initial writable permissions.
 RUN groupadd --system app && useradd --system --gid app --home-dir /home/app app && \
-    mkdir -p /app/checkpoints /app/logs /app/models /tmp/matplotlib && \
+    mkdir -p /app/checkpoints /app/logs /app/models /home/app /tmp/matplotlib && \
     chown -R app:app /app /home/app /tmp/matplotlib
 
 COPY --chown=app:app . .

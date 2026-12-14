@@ -1,5 +1,3 @@
-"""Interactive local web application backend for layout optimization using ppo_layout.zip."""
-
 from __future__ import annotations
 
 import argparse

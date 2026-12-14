@@ -8,6 +8,11 @@ services:
     ports:
       - "8502:8502"
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 6g
 
   tensorboard:
     image: layout-optimizer
@@ -26,24 +31,22 @@ services:
   train:
     image: layout-optimizer
     profiles: ["train"]
-    shm_size: "2gb"
     volumes:
       - layout_checkpoints:/app/checkpoints
       - layout_logs:/app/logs
       - layout_models:/app/models
     command:
-      ["python", "rl_layout.py", "--train", "131072", "--n-envs", "1", "--device", "auto", "--output", "/app/models/ppo_layout-trained.zip"]
+      ["python", "rl_layout.py", "--train", "131072", "--n-envs", "0", "--device", "auto", "--output", "/app/models/ppo_layout-trained.zip"]
 
   finetune:
     image: layout-optimizer
     profiles: ["finetune"]
-    shm_size: "2gb"
     volumes:
       - layout_checkpoints:/app/checkpoints
       - layout_logs:/app/logs
       - layout_models:/app/models
     command:
-      ["python", "rl_layout.py", "--train", "131072", "--resume", "ppo_layout.zip", "--output", "/app/models/ppo_layout-finetuned.zip", "--n-envs", "1", "--device", "auto", "--ent-coef", "0.05"]
+      ["python", "rl_layout.py", "--train", "1000", "--resume", "ppo_layout.zip", "--output", "/app/models/ppo_layout-finetuned.zip", "--n-envs", "0", "--device", "auto", "--ent-coef", "0.05"]
 
   eval:
     image: layout-optimizer
