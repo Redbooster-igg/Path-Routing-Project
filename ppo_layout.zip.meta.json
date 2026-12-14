@@ -1,0 +1,9 @@
+{
+  "env_kwargs": {
+    "min_size": 14,
+    "max_size": 30,
+    "max_cars": 6,
+    "min_density": 0.06,
+    "max_density": 0.18
+  }
+}

@@ -8,6 +8,10 @@ services:
     ports:
       - "8502:8502"
     restart: unless-stopped
+    volumes:
+      - layout_models:/app/models:ro
+    command:
+      ["python", "app_server.py", "--model", "/app/models/ppo_layout.zip", "--host", "0.0.0.0", "--port", "8502"]
     deploy:
       resources:
         limits:
@@ -36,7 +40,7 @@ services:
       - layout_logs:/app/logs
       - layout_models:/app/models
     command:
-      ["python", "rl_layout.py", "--train", "131072", "--n-envs", "0", "--device", "auto", "--output", "/app/models/ppo_layout-trained.zip"]
+      ["python", "rl_layout.py", "--train", "5000", "--n-envs", "0", "--device", "auto", "--output", "/app/models/ppo_layout.zip"]
 
   finetune:
     image: layout-optimizer
@@ -46,12 +50,14 @@ services:
       - layout_logs:/app/logs
       - layout_models:/app/models
     command:
-      ["python", "rl_layout.py", "--train", "1000", "--resume", "ppo_layout.zip", "--output", "/app/models/ppo_layout-finetuned.zip", "--n-envs", "0", "--device", "auto", "--ent-coef", "0.05"]
+      ["python", "rl_layout.py", "--train", "7000", "--resume", "/app/models/ppo_layout.zip", "--output", "/app/models/ppo_layout.zip", "--n-envs", "0", "--device", "auto", "--ent-coef", "0.05"]
 
   eval:
     image: layout-optimizer
     profiles: ["eval"]
-    command: ["python", "rl_layout.py", "--eval", "--model", "ppo_layout.zip", "--episodes", "40", "--seed", "1"]
+    volumes:
+      - layout_models:/app/models:ro
+    command: ["python", "rl_layout.py", "--eval", "--model", "/app/models/ppo_layout.zip", "--episodes", "40", "--seed", "1"]
 
 volumes:
   layout_checkpoints:
